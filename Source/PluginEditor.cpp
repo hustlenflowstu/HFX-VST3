@@ -316,9 +316,24 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     stemRole.addItem("MELODY", 8);
     addAndMakeVisible(stemRole);
     stemRoleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state(), "stemRole", stemRole);
+
+    // Layer selector is intentionally UI-local: it selects the guide layer
+    // (Main Vocal / Vocal Layer 2, or Main Melody / Melody Layer 2 / Layer 3)
+    // without changing the saved APVTS stem-role parameter IDs.
+    addAndMakeVisible(layerOption);
+    layerOption.onChange = [this]
+    {
+        if (presetBox.getSelectedId() > 0)
+            applyPreset(presetBox.getSelectedId());
+        updateTabVisibility();
+        resized();
+        repaint();
+    };
+
     stemRole.onChange = [this]
     {
         refreshPresetChoices();
+        refreshLayerOptions();
         updateTabVisibility();
         resized();
         repaint();
@@ -337,10 +352,12 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         rightMeterText.setVisible(true);
         rmsText.setVisible(true);
         refreshPresetChoices();
+        refreshLayerOptions();
         updateTabVisibility();
         resized();
     };
     refreshPresetChoices();
+    refreshLayerOptions();
     lastPresetMode = trackMode.getSelectedId();
 
     presetBox.onChange = [this]
@@ -428,6 +445,40 @@ HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
+void HFXAudioProcessorEditor::refreshLayerOptions()
+{
+    const bool beat = trackMode.getSelectedId() == 2;
+    const bool melody = beat && stemRole.getSelectedId() == 8;
+    const bool vocal = !beat;
+
+    layerOption.onChange = nullptr;
+    layerOption.clear(juce::dontSendNotification);
+
+    if (vocal)
+    {
+        layerOption.addItem("MAIN VOCAL", 1);
+        layerOption.addItem("VOCAL LAYER 2", 2);
+        layerOption.setSelectedId(1, juce::dontSendNotification);
+    }
+    else if (melody)
+    {
+        layerOption.addItem("MAIN MELODY", 1);
+        layerOption.addItem("MELODY LAYER 2", 2);
+        layerOption.addItem("MELODY LAYER 3", 3);
+        layerOption.setSelectedId(1, juce::dontSendNotification);
+    }
+
+    layerOption.setVisible(vocal || melody);
+    layerOption.onChange = [this]
+    {
+        if (presetBox.getSelectedId() > 0)
+            applyPreset(presetBox.getSelectedId());
+        updateTabVisibility();
+        resized();
+        repaint();
+    };
+}
+
 void HFXAudioProcessorEditor::refreshPresetChoices()
 {
     const bool beat = trackMode.getSelectedId() == 2;
@@ -483,6 +534,8 @@ void HFXAudioProcessorEditor::updateTabVisibility()
     // This prevents Drum Bus controls/bounds remaining visible after a role switch.
     trackMode.setVisible(true);
     stemRole.setVisible(trackMode.getSelectedId() == 2);
+    layerOption.setVisible(trackMode.getSelectedId() == 1
+        || (trackMode.getSelectedId() == 2 && stemRole.getSelectedId() == 8));
     presetBox.setVisible(true);
     autoMix.setVisible(true);
     bypass.setVisible(true);
@@ -517,6 +570,8 @@ void HFXAudioProcessorEditor::selectTab(int index)
     spectrumView.setVisible(activeTab != 5 && activeTab != 6);
     trackMode.setVisible(true);
     stemRole.setVisible(trackMode.getSelectedId() == 2);
+    layerOption.setVisible(trackMode.getSelectedId() == 1
+        || (trackMode.getSelectedId() == 2 && stemRole.getSelectedId() == 8));
     presetBox.setVisible(true);
     autoMix.setVisible(true);
     bypass.setVisible(true);
@@ -614,7 +669,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
         // Every fifth preset uses the Vocal Layer 2 guide as a brighter,
         // denser alternate voicing while preserving the vocal mix direction.
-        const bool layerTwoVoicing = variation >= 5;
+        const bool layerTwoVoicing = layerOption.getSelectedId() == 2;
         if (layerTwoVoicing)
         {
             freq[0] = 200.0f;
@@ -630,11 +685,12 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[v]);
             gain[2] += (float)((v % 4) - 1) * 0.8f;
             gain[3] += (float)((v % 3) - 1) * 0.7f;
-            threshold += (float)((v % 5) - 2) * 0.7f;
-            attack = (v % 2 == 0) ? 12.0f : 16.0f;
-            release = (v % 3 == 0) ? 90.0f : (v % 3 == 1 ? 110.0f : 75.0f);
-            drive = 1.5f + 0.35f * (float)v;
-            satMix = (v % 2 == 0) ? 1.0f : 0.85f;
+            threshold += (float)((v % 5) - 2) * 1.4f;
+            ratio = (v % 3 == 0) ? 3.0f : (v % 3 == 1 ? 4.0f : 5.0f);
+            attack = (v % 2 == 0) ? 8.0f : 18.0f;
+            release = (v % 3 == 0) ? 70.0f : (v % 3 == 1 ? 110.0f : 150.0f);
+            drive = 1.0f + 0.7f * (float)v;
+            satMix = (v % 2 == 0) ? 1.0f : 0.70f;
         }
     }
     else if (category <= 5)
@@ -756,16 +812,18 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         gain[1] = juce::jlimit(-18.0f, 18.0f, gain[1] + gainShift[variation]);
         q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[variation]);
         gain[2] += (float)((variation % 5) - 2) * 0.7f;
-        threshold += (float)((variation % 5) - 2) * 0.8f;
-        attack = (variation % 2 == 0) ? 12.0f : 16.0f;
-        release = (variation % 3 == 0) ? 90.0f : (variation % 3 == 1 ? 110.0f : 75.0f);
-        drive = 2.0f + 0.35f * (float)variation;
+        threshold += (float)((variation % 5) - 2) * 1.4f;
+        ratio = (variation % 3 == 0) ? 3.0f : (variation % 3 == 1 ? 4.0f : 5.0f);
+        attack = (variation % 2 == 0) ? 6.0f : 18.0f;
+        release = (variation % 3 == 0) ? 70.0f : (variation % 3 == 1 ? 110.0f : 160.0f);
+        drive = 1.5f + 0.65f * (float)variation;
+        satMix = (variation % 2 == 0) ? 0.50f : 0.75f;
     }
     else // MELODY
     {
         // Melody has three guide-layer anchors. Ten presets cycle through the
         // three reference profiles and make controlled tonal/dynamic variations.
-        const int layer = variation % 3;
+        const int layer = juce::jlimit(0, 2, layerOption.getSelectedId() - 1);
         if (layer == 0)
         {
             freq[0] = 120.0f; type[0] = 0;
@@ -817,8 +875,12 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             gain[1] = juce::jlimit(-18.0f, 18.0f, gain[1] + gainShift[variation]);
             q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[variation]);
             gain[2] += (float)((variation % 5) - 2) * 0.7f;
-            threshold += (float)((variation % 5) - 2) * 0.7f;
-            drive += (float)((variation % 4) - 1) * 0.25f;
+            threshold += (float)((variation % 5) - 2) * 1.2f;
+            ratio = (variation % 3 == 0) ? 2.5f : (variation % 3 == 1 ? 4.0f : 5.0f);
+            attack = (variation % 2 == 0) ? 8.0f : 20.0f;
+            release = (variation % 3 == 0) ? 70.0f : (variation % 3 == 1 ? 110.0f : 160.0f);
+            drive = 1.0f + 0.55f * (float)variation;
+            satMix = (variation % 2 == 0) ? 0.50f : 0.80f;
         }
     }
 
@@ -902,8 +964,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     {
         // Each vocal preset uses the exact main-vocal EQ guide; presets 6-10
         // use the exact Vocal Layer 2 EQ guide.
-        if (variation < 5) applyEqGuide(vocalMainF, vocalMainG, vocalMainQ, vocalMainT);
-        else applyEqGuide(vocalLayer2F, vocalLayer2G, vocalLayer2Q, vocalLayer2T);
+        if (layerOption.getSelectedId() == 2)
+            applyEqGuide(vocalLayer2F, vocalLayer2G, vocalLayer2Q, vocalLayer2T);
+        else
+            applyEqGuide(vocalMainF, vocalMainG, vocalMainQ, vocalMainT);
     }
     else
     {
@@ -919,7 +983,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             default:
             {
                 // Melody presets cycle through the three exact layer EQ guides.
-                const int melodyLayer = variation % 3;
+                const int melodyLayer = juce::jlimit(0, 2, layerOption.getSelectedId() - 1);
                 if (melodyLayer == 0) applyEqGuide(melody1F, melody1G, melody1Q, melody1T);
                 else if (melodyLayer == 1) applyEqGuide(melody2F, melody2G, melody2Q, melody2T);
                 else applyEqGuide(melody3F, melody3G, melody3Q, melody3T);
@@ -961,6 +1025,9 @@ void HFXAudioProcessorEditor::timerCallback()
     {
         lastPresetMode = currentMode;
         refreshPresetChoices();
+        refreshLayerOptions();
+        updateTabVisibility();
+        resized();
     }
     spectrumView.repaint();
     leftMeterText.setText("L PEAK  " + juce::String(processor.leftPeakDb(), 1) + " dBFS", juce::dontSendNotification);
@@ -1022,7 +1089,10 @@ void HFXAudioProcessorEditor::resized()
 {
     logo.setBounds(4, 2, 160, 65);
     trackMode.setBounds(getWidth() - 510, 18, 165, 34);
-    stemRole.setBounds(getWidth() - 335, 18, 170, 34);
+    stemRole.setBounds(getWidth() - 510, 18, 170, 34);
+    layerOption.setBounds(getWidth() - 335, 18, 170, 34);
+    layerOption.setVisible(trackMode.getSelectedId() == 1
+        || (trackMode.getSelectedId() == 2 && stemRole.getSelectedId() == 8));
     presetBox.setBounds(getWidth() - 510, 58, 310, 32);
     autoMix.setBounds(getWidth() - 148, 18, 128, 36);
     const int tabY = 91, tabHeight = 38, tabGap = 5;
