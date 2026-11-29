@@ -822,6 +822,114 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         }
     }
 
+
+    // FINAL EQ GUIDE OVERRIDE:
+    // These are the exact FREQ / GAIN / Q / DYNAMIC values shown in
+    // EQ GUIDE HFX. This block runs after all preset variation logic so
+    // EQ values are never randomized or shifted away from the guide.
+    auto applyEqGuide = [&](const float f[5], const float g[5], const float quality[5], const int filterType[5])
+    {
+        for (int band = 0; band < 5; ++band)
+        {
+            freq[band] = f[band];
+            gain[band] = g[band];
+            q[band] = quality[band];
+            type[band] = filterType[band];
+        }
+    };
+
+    const float vocalMainF[5] { 33.0f, 56.0f, 196.0f, 1298.0f, 10452.0f };
+    const float vocalMainG[5] { -18.0f, -18.0f, 5.5f, -3.9f, 5.5f };
+    const float vocalMainQ[5] { 0.20f, 0.71f, 0.71f, 0.71f, 2.27f };
+    const int vocalMainT[5] { 0, 2, 3, 3, 5 };
+
+    const float vocalLayer2F[5] { 25.0f, 133.0f, 509.0f, 1852.0f, 5130.0f };
+    const float vocalLayer2G[5] { -17.7f, -18.0f, 8.8f, -4.0f, -3.0f };
+    const float vocalLayer2Q[5] { 0.71f, 0.20f, 0.49f, 8.00f, 8.00f };
+    const int vocalLayer2T[5] { 0, 2, 3, 4, 4 };
+
+    const float kickF[5] { 22.0f, 27.0f, 42.0f, 5349.0f, 17395.0f };
+    const float kickG[5] { -18.0f, -18.0f, 10.9f, -18.0f, -18.0f };
+    const float kickQ[5] { 0.71f, 0.71f, 0.74f, 0.52f, 0.20f };
+    const int kickT[5] { 0, 2, 3, 3, 7 };
+
+    const float snareF[5] { 33.0f, 44.0f, 995.0f, 4885.0f, 12018.0f };
+    const float snareG[5] { -18.0f, -17.9f, 0.0f, 0.0f, 0.0f };
+    const float snareQ[5] { 0.71f, 0.71f, 0.71f, 0.71f, 0.71f };
+    const int snareT[5] { 0, 2, 3, 3, 5 };
+
+    const float percF[5] { 27.0f, 64.0f, 240.0f, 4920.0f, 11687.0f };
+    const float percG[5] { -18.0f, -18.0f, -18.0f, 0.0f, 0.0f };
+    const float percQ[5] { 0.71f, 0.71f, 0.71f, 0.71f, 0.71f };
+    const int percT[5] { 0, 2, 3, 3, 5 };
+
+    const float closedHatF[5] { 28.0f, 65.0f, 988.0f, 5024.0f, 11851.0f };
+    const float closedHatG[5] { -18.0f, -18.0f, 0.0f, 0.0f, 0.0f };
+    const float closedHatQ[5] { 0.71f, 0.71f, 0.71f, 0.71f, 0.71f };
+    const int closedHatT[5] { 0, 2, 3, 5, 5 };
+
+    const float openHatF[5] { 39.0f, 72.0f, 383.0f, 5059.0f, 11769.0f };
+    const float openHatG[5] { -18.0f, -18.0f, -17.9f, 0.0f, 0.0f };
+    const float openHatQ[5] { 0.20f, 0.71f, 0.71f, 0.71f, 0.71f };
+    const int openHatT[5] { 0, 2, 3, 5, 5 };
+
+    const float efxF[5] { 29.0f, 72.0f, 913.0f, 4989.0f, 12018.0f };
+    const float efxG[5] { -17.7f, -18.0f, -17.7f, 0.0f, 0.0f };
+    const float efxQ[5] { 0.20f, 0.20f, 1.77f, 0.71f, 0.71f };
+    const int efxT[5] { 0, 2, 3, 3, 5 };
+
+    const float bassF[5] { 23.0f, 28.0f, 61.0f, 5387.0f, 18522.0f };
+    const float bassG[5] { -18.0f, -18.0f, 9.8f, -16.4f, -17.9f };
+    const float bassQ[5] { 0.71f, 0.71f, 0.71f, 0.83f, 0.20f };
+    const int bassT[5] { 0, 2, 3, 3, 7 };
+
+    const float melody1F[5] { 24.0f, 82.0f, 824.0f, 1482.0f, 11934.0f };
+    const float melody1G[5] { -18.0f, -18.0f, -8.4f, -4.5f, 0.0f };
+    const float melody1Q[5] { 0.71f, 0.71f, 8.00f, 8.00f, 0.71f };
+    const int melody1T[5] { 0, 2, 3, 3, 5 };
+
+    const float melody2F[5] { 28.0f, 196.0f, 1016.0f, 1986.0f, 11687.0f };
+    const float melody2G[5] { -18.0f, -17.7f, -3.6f, -3.7f, 0.0f };
+    const float melody2Q[5] { 0.20f, 0.77f, 8.00f, 8.00f, 0.71f };
+    const int melody2T[5] { 0, 2, 4, 4, 5 };
+
+    const float melody3F[5] { 32.0f, 146.0f, 319.0f, 1703.0f, 2936.0f };
+    const float melody3G[5] { -18.0f, -18.0f, -17.7f, -3.4f, -3.5f };
+    const float melody3Q[5] { 0.20f, 0.71f, 0.71f, 6.98f, 8.00f };
+    const int melody3T[5] { 0, 2, 3, 4, 4 };
+
+    if (!beat)
+    {
+        // Each vocal preset uses the exact main-vocal EQ guide; presets 6-10
+        // use the exact Vocal Layer 2 EQ guide.
+        if (variation < 5) applyEqGuide(vocalMainF, vocalMainG, vocalMainQ, vocalMainT);
+        else applyEqGuide(vocalLayer2F, vocalLayer2G, vocalLayer2Q, vocalLayer2T);
+    }
+    else
+    {
+        switch (category)
+        {
+            case 0: applyEqGuide(kickF, kickG, kickQ, kickT); break;
+            case 1: applyEqGuide(snareF, snareG, snareQ, snareT); break;
+            case 2: applyEqGuide(percF, percG, percQ, percT); break;
+            case 3: applyEqGuide(closedHatF, closedHatG, closedHatQ, closedHatT); break;
+            case 4: applyEqGuide(openHatF, openHatG, openHatQ, openHatT); break;
+            case 5: applyEqGuide(efxF, efxG, efxQ, efxT); break;
+            case 6: applyEqGuide(bassF, bassG, bassQ, bassT); break;
+            default:
+            {
+                // Melody presets cycle through the three exact layer EQ guides.
+                const int melodyLayer = variation % 3;
+                if (melodyLayer == 0) applyEqGuide(melody1F, melody1G, melody1Q, melody1T);
+                else if (melodyLayer == 1) applyEqGuide(melody2F, melody2G, melody2Q, melody2T);
+                else applyEqGuide(melody3F, melody3G, melody3Q, melody3T);
+                break;
+            }
+        }
+    }
+    for (int band = 0; band < 5; ++band)
+        set("eqBandDynamic" + juce::String(band), 0.0f);
+
     for (int band = 0; band < 5; ++band)
     {
         set("eqBandFreq" + juce::String(band), freq[band]);
