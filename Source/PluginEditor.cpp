@@ -316,7 +316,13 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     stemRole.addItem("MELODY", 8);
     addAndMakeVisible(stemRole);
     stemRoleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state(), "stemRole", stemRole);
-    stemRole.onChange = [this] { refreshPresetChoices(); updateTabVisibility(); };
+    stemRole.onChange = [this]
+    {
+        refreshPresetChoices();
+        updateTabVisibility();
+        resized();
+        repaint();
+    };
     stemRole.setVisible(trackMode.getSelectedId() == 2);
     trackMode.onChange = [this]
     {
@@ -337,7 +343,16 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     refreshPresetChoices();
     lastPresetMode = trackMode.getSelectedId();
 
-    presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) applyPreset(presetBox.getSelectedId()); };
+    presetBox.onChange = [this]
+    {
+        if (presetBox.getSelectedId() > 0)
+        {
+            applyPreset(presetBox.getSelectedId());
+            updateTabVisibility();
+            resized();
+            repaint();
+        }
+    };
     addAndMakeVisible(presetBox);
 
     autoMix.onClick = [this]
@@ -460,9 +475,25 @@ void HFXAudioProcessorEditor::updateTabVisibility()
         activeTab = 0;
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setToggleState(i == activeTab, juce::dontSendNotification);
+    spectrumView.setDisplayMode(activeTab);
     spectrumView.setVisible(activeTab != 5 && activeTab != 6);
     eqSoloButton.setVisible(activeTab == 0);
+
+    // Refresh every tab-dependent component when the beat role changes.
+    // This prevents Drum Bus controls/bounds remaining visible after a role switch.
+    trackMode.setVisible(true);
+    stemRole.setVisible(trackMode.getSelectedId() == 2);
+    presetBox.setVisible(true);
+    autoMix.setVisible(true);
+    bypass.setVisible(true);
+    status.setVisible(true);
+    leftMeterText.setVisible(true);
+    rightMeterText.setVisible(true);
+    rmsText.setVisible(true);
+
     rebuildAttachments();
+    resized();
+    repaint();
 }
 
 void HFXAudioProcessorEditor::selectTab(int index)
