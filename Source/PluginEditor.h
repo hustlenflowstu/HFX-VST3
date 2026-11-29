@@ -31,7 +31,7 @@ private:
     HFXAudioProcessor& processor;
     HFXLookAndFeel laf;
     juce::Label logo, moduleTitle, status, leftMeterText, rightMeterText, rmsText;
-    juce::ComboBox trackMode, stemRole, layerOption, presetBox;
+    juce::ComboBox trackMode, stemRole, presetBox;
     juce::TextButton autoMix { "AUTO-MIX" }, bypass { "BYPASS" };
     juce::TextButton eqSoloButton { "SOLO SELECTED BAND" };
     std::array<juce::TextButton, 7> tabs;
@@ -39,7 +39,6 @@ private:
     std::array<juce::Label, 10> knobLabels;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 10> attachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> stemRoleAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
     HFXSpectrumView spectrumView;
     int activeTab = 0;
@@ -71,7 +70,7 @@ private:
     void timerCallback() override;
     void applyPreset(int);
     void refreshPresetChoices();
-    void refreshLayerOptions();
+    void refreshRoleChoices();
     void updateTabVisibility();
     bool drumBusEligible() const noexcept;
 

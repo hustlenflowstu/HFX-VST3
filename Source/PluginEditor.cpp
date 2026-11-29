@@ -306,58 +306,28 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(trackMode);
     modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state(), "trackMode", trackMode);
 
-    stemRole.addItem("KICK", 1);
-    stemRole.addItem("SNARE", 2);
-    stemRole.addItem("PERCUSSION", 3);
-    stemRole.addItem("CLOSED HAT", 4);
-    stemRole.addItem("OPEN HAT", 5);
-    stemRole.addItem("EFX", 6);
-    stemRole.addItem("808 / BASS", 7);
-    stemRole.addItem("MELODY", 8);
     addAndMakeVisible(stemRole);
-    stemRoleAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state(), "stemRole", stemRole);
-
-    // Layer selector is intentionally UI-local: it selects the guide layer
-    // (Main Vocal / Vocal Layer 2, or Main Melody / Melody Layer 2 / Layer 3)
-    // without changing the saved APVTS stem-role parameter IDs.
-    addAndMakeVisible(layerOption);
-    layerOption.onChange = [this]
-    {
-        if (presetBox.getSelectedId() > 0)
-            applyPreset(presetBox.getSelectedId());
-        updateTabVisibility();
-        resized();
-        repaint();
-    };
-
     stemRole.onChange = [this]
     {
+        const int selectedRole = stemRole.getSelectedId();
+        const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
+        if (auto* roleParam = processor.state().getParameter("stemRole"))
+            roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
         refreshPresetChoices();
-        refreshLayerOptions();
         updateTabVisibility();
         resized();
         repaint();
     };
-    stemRole.setVisible(trackMode.getSelectedId() == 2);
     trackMode.onChange = [this]
     {
-        const bool beatMode = trackMode.getSelectedId() == 2;
-        stemRole.setVisible(beatMode);
-        trackMode.setVisible(true);
-        presetBox.setVisible(true);
-        autoMix.setVisible(true);
-        bypass.setVisible(true);
-        status.setVisible(true);
-        leftMeterText.setVisible(true);
-        rightMeterText.setVisible(true);
-        rmsText.setVisible(true);
+        refreshRoleChoices();
         refreshPresetChoices();
-        refreshLayerOptions();
         updateTabVisibility();
         resized();
+        repaint();
     };
+    refreshRoleChoices();
     refreshPresetChoices();
-    refreshLayerOptions();
     lastPresetMode = trackMode.getSelectedId();
 
     presetBox.onChange = [this]
@@ -445,38 +415,49 @@ HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
-void HFXAudioProcessorEditor::refreshLayerOptions()
+void HFXAudioProcessorEditor::refreshRoleChoices()
 {
     const bool beat = trackMode.getSelectedId() == 2;
-    const bool melody = beat && stemRole.getSelectedId() == 8;
-    const bool vocal = !beat;
+    stemRole.onChange = nullptr;
+    stemRole.clear(juce::dontSendNotification);
 
-    layerOption.onChange = nullptr;
-    layerOption.clear(juce::dontSendNotification);
-
-    if (vocal)
+    if (beat)
     {
-        layerOption.addItem("MAIN VOCAL", 1);
-        layerOption.addItem("VOCAL LAYER 2", 2);
-        layerOption.setSelectedId(1, juce::dontSendNotification);
+        stemRole.addItem("KICK", 1);
+        stemRole.addItem("SNARE", 2);
+        stemRole.addItem("PERCUSSION", 3);
+        stemRole.addItem("CLOSED HAT", 4);
+        stemRole.addItem("OPEN HAT", 5);
+        stemRole.addItem("EFX", 6);
+        stemRole.addItem("808 / BASS", 7);
+        stemRole.addItem("MAIN MELODY", 8);
+        stemRole.addItem("MELODY LAYER 2", 9);
+        stemRole.addItem("MELODY LAYER 3", 10);
+        stemRole.setSelectedId(1, juce::dontSendNotification);
     }
-    else if (melody)
+    else
     {
-        layerOption.addItem("MAIN MELODY", 1);
-        layerOption.addItem("MELODY LAYER 2", 2);
-        layerOption.addItem("MELODY LAYER 3", 3);
-        layerOption.setSelectedId(1, juce::dontSendNotification);
+        stemRole.addItem("MAIN VOCAL", 1);
+        stemRole.addItem("VOCAL LAYER 2", 2);
+        stemRole.setSelectedId(1, juce::dontSendNotification);
     }
 
-    layerOption.setVisible(vocal || melody);
-    layerOption.onChange = [this]
+    const int dspRole = stemRole.getSelectedId() >= 8 ? 8 : stemRole.getSelectedId();
+    if (auto* roleParam = processor.state().getParameter("stemRole"))
+        roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
+
+    stemRole.onChange = [this]
     {
-        if (presetBox.getSelectedId() > 0)
-            applyPreset(presetBox.getSelectedId());
+        const int selectedRole = stemRole.getSelectedId();
+        const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
+        if (auto* roleParam = processor.state().getParameter("stemRole"))
+            roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
+        refreshPresetChoices();
         updateTabVisibility();
         resized();
         repaint();
     };
+    stemRole.setVisible(true);
 }
 
 void HFXAudioProcessorEditor::refreshPresetChoices()
@@ -487,11 +468,12 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
     const auto& choices = beat ? beatPresets : vocalPresets;
     if (beat)
     {
-        const int category = juce::jlimit(0, 7, stemRole.getSelectedId() - 1);
+        const int selectedRole = stemRole.getSelectedId();
+        const int category = selectedRole >= 8 ? 7 : juce::jlimit(0, 6, selectedRole - 1);
         const int first = category * 10;
         for (int i = 0; i < 10; ++i)
             presetBox.addItem(choices[first + i], first + i + 1);
-        presetBox.setText(stemRole.getText() + " MIX PRESETS", juce::dontSendNotification);
+        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
     }
     else
     {
@@ -533,9 +515,7 @@ void HFXAudioProcessorEditor::updateTabVisibility()
     // Refresh every tab-dependent component when the beat role changes.
     // This prevents Drum Bus controls/bounds remaining visible after a role switch.
     trackMode.setVisible(true);
-    stemRole.setVisible(trackMode.getSelectedId() == 2);
-    layerOption.setVisible(trackMode.getSelectedId() == 1
-        || (trackMode.getSelectedId() == 2 && stemRole.getSelectedId() == 8));
+    stemRole.setVisible(true);
     presetBox.setVisible(true);
     autoMix.setVisible(true);
     bypass.setVisible(true);
@@ -569,9 +549,7 @@ void HFXAudioProcessorEditor::selectTab(int index)
     spectrumView.setDisplayMode(activeTab);
     spectrumView.setVisible(activeTab != 5 && activeTab != 6);
     trackMode.setVisible(true);
-    stemRole.setVisible(trackMode.getSelectedId() == 2);
-    layerOption.setVisible(trackMode.getSelectedId() == 1
-        || (trackMode.getSelectedId() == 2 && stemRole.getSelectedId() == 8));
+    stemRole.setVisible(true);
     presetBox.setVisible(true);
     autoMix.setVisible(true);
     bypass.setVisible(true);
@@ -669,7 +647,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
         // Every fifth preset uses the Vocal Layer 2 guide as a brighter,
         // denser alternate voicing while preserving the vocal mix direction.
-        const bool layerTwoVoicing = layerOption.getSelectedId() == 2;
+        const bool layerTwoVoicing = stemRole.getSelectedId() == 2;
         if (layerTwoVoicing)
         {
             freq[0] = 200.0f;
@@ -823,7 +801,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     {
         // Melody has three guide-layer anchors. Ten presets cycle through the
         // three reference profiles and make controlled tonal/dynamic variations.
-        const int layer = juce::jlimit(0, 2, layerOption.getSelectedId() - 1);
+        const int layer = juce::jlimit(0, 2, stemRole.getSelectedId() - 8);
         if (layer == 0)
         {
             freq[0] = 120.0f; type[0] = 0;
@@ -964,7 +942,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     {
         // Each vocal preset uses the exact main-vocal EQ guide; presets 6-10
         // use the exact Vocal Layer 2 EQ guide.
-        if (layerOption.getSelectedId() == 2)
+        if (stemRole.getSelectedId() == 2)
             applyEqGuide(vocalLayer2F, vocalLayer2G, vocalLayer2Q, vocalLayer2T);
         else
             applyEqGuide(vocalMainF, vocalMainG, vocalMainQ, vocalMainT);
@@ -983,7 +961,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             default:
             {
                 // Melody presets cycle through the three exact layer EQ guides.
-                const int melodyLayer = juce::jlimit(0, 2, layerOption.getSelectedId() - 1);
+                const int melodyLayer = juce::jlimit(0, 2, stemRole.getSelectedId() - 8);
                 if (melodyLayer == 0) applyEqGuide(melody1F, melody1G, melody1Q, melody1T);
                 else if (melodyLayer == 1) applyEqGuide(melody2F, melody2G, melody2Q, melody2T);
                 else applyEqGuide(melody3F, melody3G, melody3Q, melody3T);
@@ -1025,7 +1003,7 @@ void HFXAudioProcessorEditor::timerCallback()
     {
         lastPresetMode = currentMode;
         refreshPresetChoices();
-        refreshLayerOptions();
+        refreshRoleChoices();
         updateTabVisibility();
         resized();
     }
@@ -1088,12 +1066,14 @@ void HFXAudioProcessorEditor::paint(juce::Graphics& g)
 void HFXAudioProcessorEditor::resized()
 {
     logo.setBounds(4, 2, 160, 65);
-    trackMode.setBounds(getWidth() - 510, 18, 165, 34);
-    stemRole.setBounds(getWidth() - 510, 18, 170, 34);
-    layerOption.setBounds(getWidth() - 335, 18, 170, 34);
-    layerOption.setVisible(trackMode.getSelectedId() == 1
-        || (trackMode.getSelectedId() == 2 && stemRole.getSelectedId() == 8));
-    presetBox.setBounds(getWidth() - 510, 58, 310, 32);
+    // Three independent selector boxes: MODE, ROLE/LAYER, and PRESET.
+    // Separate bounds fix the old overlapping controls that blocked mode switching.
+    trackMode.setBounds(285, 18, 150, 34);
+    stemRole.setBounds(445, 18, 235, 34);
+    presetBox.setBounds(690, 18, 270, 34);
+    trackMode.setVisible(true);
+    stemRole.setVisible(true);
+    presetBox.setVisible(true);
     autoMix.setBounds(getWidth() - 148, 18, 128, 36);
     const int tabY = 91, tabHeight = 38, tabGap = 5;
     const int tabWidth = (getWidth() - 40 - tabGap * 6) / 7;
