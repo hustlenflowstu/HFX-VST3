@@ -571,171 +571,255 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     const int safeId = juce::jlimit(1, beat ? 80 : 40, id);
     const int category = (safeId - 1) / 10;
     const int variation = (safeId - 1) % 10;
-    const float v = (float)variation / 9.0f;
-    const float centered = v - 0.5f;
+
     auto set = [this](const juce::String& key, float value)
     {
         if (auto* parameter = processor.state().getParameter(key))
             parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
     };
 
-    float freq[5] { 90.0f, 260.0f, 1100.0f, 4300.0f, 13500.0f };
-    float gain[5] { 0.0f, -2.0f, -0.5f, 2.0f, 1.4f };
-    float q[5] { 0.707f, 1.0f, 1.15f, 0.85f, 0.707f };
-    int type[5] { 1, 3, 3, 3, 5 };
+    // Fixed variation map: variation 0 is the exact guide anchor. The other
+    // nine are intentional, repeatable voicings around that anchor.
+    const float freqScale[10] { 1.00f, 0.82f, 1.18f, 0.70f, 1.35f, 0.91f, 1.10f, 0.77f, 1.27f, 0.96f };
+    const float gainShift[10] { 0.0f, -1.4f, 1.2f, -2.2f, 2.0f, -0.7f, 0.7f, -1.7f, 1.6f, 0.4f };
+    const float qScale[10] { 1.0f, 0.88f, 1.12f, 0.78f, 1.22f, 0.92f, 1.08f, 0.84f, 1.16f, 0.97f };
 
-    float threshold = -29.8f, ratio = 4.0f, attack = 5.0f, release = 60.0f;
-    float drive = 2.0f, tone = 0.0f, satMix = 0.25f, width = 1.0f;
+    float freq[5] { 120.0f, 250.0f, 1200.0f, 6000.0f, 18000.0f };
+    float gain[5] { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    float q[5] { 0.707f, 0.707f, 0.707f, 0.707f, 0.707f };
+    int type[5] { 0, 3, 3, 3, 5 };
+
+    float threshold = -10.1f, ratio = 4.0f, attack = 12.0f, release = 90.0f;
+    float drive = 2.0f, tone = 0.0f, satMix = 1.0f;
+    float width = 1.0f, panL = 0.0f, panR = 0.0f;
     float input = 11.0f, ceiling = -1.0f, limiterRelease = 300.0f, transient = 0.0f;
-    float panL = 0.0f, panR = 0.0f;
     float utility = 6.0f;
     float drumDrive = 3.0f, drumDamp = 9200.0f, drumBoom = 0.0f;
 
     if (!beat)
     {
-        // Vocal guide: controlled low end and low-mid, forward presence and a restrained air shelf.
-        const float familyTilt = (category == 1 ? 0.6f : category == 2 ? -0.6f : category == 3 ? 0.3f : 0.0f);
-        freq[0] = category == 2 ? 75.0f : 90.0f;
-        freq[1] = 260.0f; freq[2] = 1100.0f; freq[3] = 4300.0f; freq[4] = 13500.0f;
-        gain[0] = 0.0f; gain[1] = -2.2f; gain[2] = -0.5f + familyTilt;
-        gain[3] = 2.0f; gain[4] = 1.4f;
-        type[0] = 1; type[1] = 3; type[2] = 3; type[3] = 3; type[4] = 5;
-        threshold = -29.8f; ratio = 4.0f; attack = 5.0f; release = 60.0f;
-        drive = 2.0f; satMix = 0.25f; width = 1.0f;
-        input = 11.0f; ceiling = -1.0f; limiterRelease = 300.0f; utility = 6.0f;
+        // VOCAL guide anchor: 199 Hz / +5.4 dB / Q 0.71, 4:1 compression,
+        // 12 ms attack, 90 ms release, +11 dB limiter input and +6 dB Utility.
+        freq[0] = 145.0f; type[0] = 0;                 // steep low cut from the guide curve
+        freq[1] = 199.0f; gain[1] = 5.4f; q[1] = 0.71f; type[1] = 3;
+        freq[2] = 1400.0f; gain[2] = -3.0f; q[2] = 1.0f; type[2] = 3;
+        freq[3] = 10000.0f; gain[3] = 5.0f; q[3] = 0.71f; type[3] = 5;
+        freq[4] = 19000.0f; gain[4] = 0.0f; type[4] = 5;
+
+        threshold = -10.1f; ratio = 4.0f; attack = 12.0f; release = 90.0f;
+        drive = 2.0f; tone = 0.0f; satMix = 1.0f;
+        width = 1.0f; panL = 0.0f; panR = 0.0f;
+        input = 11.0f; ceiling = -1.0f; limiterRelease = 300.0f; transient = 0.0f;
+        utility = 6.0f;
+
+        // Every fifth preset uses the Vocal Layer 2 guide as a brighter,
+        // denser alternate voicing while preserving the vocal mix direction.
+        const bool layerTwoVoicing = variation >= 5;
+        if (layerTwoVoicing)
+        {
+            freq[0] = 200.0f;
+            freq[1] = 517.0f; gain[1] = 8.9f; q[1] = 0.49f;
+            freq[2] = 2000.0f; gain[2] = -3.5f; q[2] = 8.0f; type[2] = 4;
+            freq[3] = 5000.0f; gain[3] = -3.0f; q[3] = 8.0f; type[3] = 4;
+        }
+        if (variation != 0 && variation != 5)
+        {
+            const int v = layerTwoVoicing ? variation - 5 : variation;
+            freq[1] *= freqScale[v];
+            gain[1] = juce::jlimit(-18.0f, 18.0f, gain[1] + gainShift[v]);
+            q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[v]);
+            gain[2] += (float)((v % 4) - 1) * 0.8f;
+            gain[3] += (float)((v % 3) - 1) * 0.7f;
+            threshold += (float)((v % 5) - 2) * 0.7f;
+            attack = (v % 2 == 0) ? 12.0f : 16.0f;
+            release = (v % 3 == 0) ? 90.0f : (v % 3 == 1 ? 110.0f : 75.0f);
+            drive = 1.5f + 0.35f * (float)v;
+            satMix = (v % 2 == 0) ? 1.0f : 0.85f;
+        }
     }
     else if (category <= 5)
     {
-        // Percussive stems use EQ + Pan/Width + Drum Bus only. The audio engine
-        // bypasses Compressor, Saturator, Utility and Limiter for these six roles.
-        threshold = 0.0f; ratio = 1.0f; attack = 10.0f; release = 100.0f;
+        // Percussive stems: EQ + Pan & Width + Drum Bus only.
+        // Compressor, Saturator, Limiter and Utility are bypassed by the
+        // processor for these six roles; their values are set neutral here.
+        threshold = 0.0f; ratio = 1.0f; attack = 12.0f; release = 90.0f;
         drive = 0.0f; satMix = 0.0f; input = 0.0f; utility = 0.0f;
         ceiling = 0.0f; limiterRelease = 80.0f;
 
         switch (category)
         {
-            case 0: // Kick: sub weight, focused punch, remove unnecessary upper range.
-                freq[0]=25; freq[1]=75; freq[2]=260; freq[3]=3500; freq[4]=12500;
-                gain[0]=0; gain[1]=1.8f; gain[2]=-3.2f; gain[3]=1.2f; gain[4]=-1.0f;
-                type[0]=0; type[1]=2; type[2]=3; type[3]=3; type[4]=6;
-                q[2]=1.25f; width=1.0f;
+            case 0: // KICK guide: 43 Hz / +10.5 dB / Q 0.74; centered; Boom 10%.
+                freq[0] = 30.0f; type[0] = 0;
+                freq[1] = 43.0f; gain[1] = 10.5f; q[1] = 0.74f; type[1] = 2;
+                freq[2] = 260.0f; gain[2] = -2.5f; q[2] = 1.0f;
+                freq[3] = 3500.0f; gain[3] = 0.0f;
+                freq[4] = 5000.0f; type[4] = 7;
+                width = 1.0f; panL = 0.0f; panR = 0.0f;
+                drumDrive = 3.0f; drumDamp = 9200.0f; drumBoom = 10.0f;
                 break;
-            case 1: // Snare: body, box control and crack; guide width 40%.
-                freq[0]=206; freq[1]=300; freq[2]=850; freq[3]=4200; freq[4]=14500;
-                gain[0]=0; gain[1]=1.8f; gain[2]=-2.4f; gain[3]=2.4f; gain[4]=0.8f;
-                type[0]=1; type[1]=3; type[2]=3; type[3]=3; type[4]=5;
-                width=0.40f;
+
+            case 1: // SNARE guide: 1 kHz / 0 dB / Q 0.71; width 40%.
+                freq[0] = 80.0f; type[0] = 1;
+                freq[1] = 1000.0f; gain[1] = 0.0f; q[1] = 0.71f;
+                freq[2] = 250.0f; gain[2] = -1.0f;
+                freq[3] = 5000.0f; gain[3] = 0.0f;
+                freq[4] = 18000.0f; type[4] = 5;
+                width = 0.40f; panL = 0.0f; panR = 0.0f;
+                drumDrive = 3.0f; drumDamp = 9200.0f; drumBoom = 0.0f;
                 break;
-            case 2: // Percussion: remove lows, retain transient detail; alternating L/R.
-                freq[0]=417; freq[1]=700; freq[2]=2200; freq[3]=6200; freq[4]=15500;
-                gain[0]=0; gain[1]=-2.8f; gain[2]=0.8f; gain[3]=2.0f; gain[4]=1.0f;
-                type[0]=1; type[1]=3; type[2]=3; type[3]=3; type[4]=5;
-                width=0.10f; if (variation % 2 == 0) panL=-0.20f; else panR=0.20f;
+
+            case 2: // PERCUSSION guide: 245 Hz / -18 dB / Q 0.71; 10% width, L/R 20%.
+                freq[0] = 100.0f; type[0] = 0;
+                freq[1] = 245.0f; gain[1] = -18.0f; q[1] = 0.71f;
+                freq[2] = 2200.0f; gain[2] = 1.0f;
+                freq[3] = 6200.0f; gain[3] = 1.0f;
+                freq[4] = 18000.0f; type[4] = 5;
+                width = 0.10f;
+                panL = -0.20f; panR = 0.20f;
+                drumDrive = 3.0f; drumDamp = 9200.0f; drumBoom = 0.0f;
                 break;
-            case 3: // Closed hat: high-pass and high detail; 20% left, 10% width.
-                freq[0]=300; freq[1]=1500; freq[2]=4300; freq[3]=9000; freq[4]=17500;
-                gain[0]=0; gain[1]=-1.8f; gain[2]=0.5f; gain[3]=2.2f; gain[4]=1.0f;
-                type[0]=0; type[1]=3; type[2]=3; type[3]=3; type[4]=5;
-                width=0.10f; panL=-0.20f;
+
+            case 3: // CLOSED HAT guide: 1 kHz / 0 dB / Q 0.71; 20% left, 10% width.
+                freq[0] = 300.0f; type[0] = 0;
+                freq[1] = 1000.0f; gain[1] = 0.0f; q[1] = 0.71f;
+                freq[2] = 4300.0f; gain[2] = 1.0f;
+                freq[3] = 9000.0f; gain[3] = 1.5f; type[3] = 5;
+                freq[4] = 19000.0f; type[4] = 5;
+                width = 0.10f; panL = -0.20f; panR = 0.0f;
+                drumDrive = 3.0f; drumDamp = 9200.0f; drumBoom = 0.0f;
                 break;
-            case 4: // Open hat: brighter top and controlled body; 20% right, 10% width.
-                freq[0]=979; freq[1]=1800; freq[2]=4200; freq[3]=8500; freq[4]=16500;
-                gain[0]=0; gain[1]=-1.5f; gain[2]=0.4f; gain[3]=1.8f; gain[4]=2.0f;
-                type[0]=0; type[1]=3; type[2]=3; type[3]=3; type[4]=5;
-                width=0.10f; panR=0.20f;
+
+            case 4: // OPEN HAT guide: 391 Hz / -17.7 dB / Q 0.71; 20% right, 10% width.
+                freq[0] = 180.0f; type[0] = 0;
+                freq[1] = 391.0f; gain[1] = -17.7f; q[1] = 0.71f;
+                freq[2] = 4200.0f; gain[2] = 0.8f;
+                freq[3] = 8500.0f; gain[3] = 1.5f; type[3] = 5;
+                freq[4] = 19000.0f; type[4] = 5;
+                width = 0.10f; panL = 0.0f; panR = 0.20f;
+                drumDrive = 3.0f; drumDamp = 9200.0f; drumBoom = 0.0f;
                 break;
-            default: // EFX: remove rumble, shape mid/high transition detail, wide alternating pan.
-                freq[0]=140; freq[1]=420; freq[2]=1500; freq[3]=5800; freq[4]=16500;
-                gain[0]=0; gain[1]=-2.2f; gain[2]=0.7f; gain[3]=2.0f; gain[4]=1.3f;
-                type[0]=1; type[1]=3; type[2]=3; type[3]=3; type[4]=5;
-                width=1.0f; if (variation % 2 == 0) panL=-0.40f; else panR=0.40f;
+
+            default: // EFX guide: 531 Hz / -18 dB / Q 1.77; full width, L/R 40%.
+                freq[0] = 120.0f; type[0] = 0;
+                freq[1] = 531.0f; gain[1] = -18.0f; q[1] = 1.77f;
+                freq[2] = 1500.0f; gain[2] = 0.8f;
+                freq[3] = 5800.0f; gain[3] = 1.5f; type[3] = 5;
+                freq[4] = 19000.0f; type[4] = 5;
+                width = 1.0f; panL = -0.40f; panR = 0.40f;
+                drumDrive = 3.0f; drumDamp = 9200.0f; drumBoom = 0.0f;
                 break;
         }
 
-        // Ten deliberately audible voicings per drum role: wider frequency,
-        // EQ gain, Q and Drum Bus variation than the earlier micro-adjustments.
-        const float freqScale[10] { 0.72f, 0.80f, 0.88f, 0.94f, 1.0f, 1.07f, 1.15f, 1.25f, 1.38f, 1.52f };
-        const float gainShift[10] { -2.4f, -1.8f, -1.2f, -0.6f, 0.0f, 0.6f, 1.2f, 1.8f, 2.4f, 3.0f };
-        const float driveValues[6][10] {
-            { 5, 3, 7, 9, 2, 11, 6, 13, 4, 8 },       // Kick
-            { 3, 5, 7, 2, 9, 4, 11, 6, 13, 8 },       // Snare
-            { 3, 4, 6, 2, 8, 5, 10, 7, 12, 1 },       // Percussion
-            { 2, 3, 4, 1, 5, 2, 6, 3, 8, 1 },         // Closed hat
-            { 3, 4, 5, 2, 6, 3, 8, 4, 10, 1 },       // Open hat
-            { 3, 5, 7, 2, 9, 4, 11, 6, 13, 8 }        // EFX
-        };
-        const float dampValues[6][10] {
-            { 7180, 6000, 8500, 10000, 5000, 12000, 9200, 4000, 15000, 7800 },
-            { 9200, 11000, 7500, 14000, 6000, 10000, 5000, 16000, 8200, 12500 },
-            { 9200, 12000, 7000, 15000, 5500, 10000, 6500, 18000, 8000, 13000 },
-            { 9200, 12000, 7500, 15000, 6000, 10500, 5000, 17000, 8000, 13000 },
-            { 9200, 13000, 7500, 16000, 6000, 11000, 5000, 18000, 8500, 14000 },
-            { 9200, 12000, 7000, 15000, 5500, 10000, 6500, 18000, 8000, 13000 }
-        };
-        const float boomValues[6][10] {
-            { 10, 0, 15, 5, 20, 8, 12, 3, 25, 10 },
-            { 0, 5, 0, 8, 0, 12, 3, 0, 15, 5 },
-            { 0, 3, 0, 5, 0, 8, 2, 0, 10, 4 },
-            { 0, 0, 2, 0, 4, 0, 1, 0, 5, 0 },
-            { 0, 2, 0, 4, 0, 6, 1, 0, 8, 0 },
-            { 0, 5, 0, 8, 0, 12, 3, 0, 15, 5 }
-        };
-        const float boomFreqValues[6][10] {
-            { 50, 45, 55, 60, 40, 70, 80, 35, 90, 65 },
-            { 50, 55, 45, 60, 40, 70, 80, 35, 90, 65 },
-            { 50, 55, 45, 60, 40, 70, 80, 35, 90, 65 },
-            { 50, 55, 45, 60, 40, 70, 80, 35, 90, 65 },
-            { 50, 55, 45, 60, 40, 70, 80, 35, 90, 65 },
-            { 50, 55, 45, 60, 40, 70, 80, 35, 90, 65 }
-        };
-        for (int band = 0; band < 5; ++band)
+        // Drum Bus variations are intentionally audible. The guide is the
+        // exact first preset; remaining presets alter drive/damping/boom and
+        // EQ voicing while retaining the same stem-specific EQ and stereo intent.
+        const float drumDriveVariation[10] { 3.0f, 4.5f, 6.0f, 2.0f, 8.0f, 5.0f, 10.0f, 7.0f, 12.0f, 1.0f };
+        const float drumDampVariation[10] { 9200.0f, 7200.0f, 11000.0f, 5500.0f, 14500.0f, 8200.0f, 17000.0f, 6500.0f, 12500.0f, 10000.0f };
+        const float drumBoomVariation[10] { 0.0f, 5.0f, 10.0f, 0.0f, 15.0f, 3.0f, 20.0f, 0.0f, 12.0f, 6.0f };
+        if (category == 0)
+            drumBoom = 10.0f + (drumBoomVariation[variation] - 10.0f); // Kick varies around the guide's 10%.
+        else
+            drumBoom = 0.0f; // The guide keeps non-kick drum stems free of extra sub-boom.
+
+        drumDrive = drumDriveVariation[variation];
+        drumDamp = drumDampVariation[variation];
+
+        // Move the guide's selected EQ band for each named preset and add a
+        // complementary low-mid/high-mid contour. The guide anchor is variation 0.
+        freq[1] *= freqScale[variation];
+        gain[1] = juce::jlimit(-18.0f, 18.0f, gain[1] + gainShift[variation]);
+        q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[variation]);
+        freq[2] *= (0.82f + 0.04f * (float)variation);
+        gain[2] += (float)((variation % 5) - 2) * 0.8f;
+        freq[3] *= (0.88f + 0.03f * (float)variation);
+        if (type[3] == 5) gain[3] += (float)((variation % 4) - 1) * 0.6f;
+        if (category == 2 || category == 5)
         {
-            const float bandScale = band == 0 ? freqScale[variation] : std::pow(freqScale[variation], band == 4 ? 0.65f : 0.85f);
-            freq[band] *= bandScale;
-            if (band >= 1 && band <= 3)
-                gain[band] += gainShift[variation] * (band == 2 ? -0.75f : 0.75f);
-            else if (band == 4)
-                gain[band] += gainShift[variation] * 0.45f;
-            q[band] *= (variation % 2 == 0 ? 0.82f : 1.22f);
+            if (variation % 2 == 0) { panL = -0.20f; panR = 0.20f; }
+            else { panL = -0.20f; panR = 0.20f; }
         }
-        drumDrive = driveValues[category][variation];
-        drumDamp = dampValues[category][variation];
-        drumBoom = boomValues[category][variation];
-
     }
-    else
+    else if (category == 6)
     {
-        // 808/Bass and Melody retain the full dynamics, saturation and output chain.
-        threshold = -29.8f; ratio = 4.0f; attack = 5.0f; release = 60.0f;
-        input = 11.0f; ceiling = -1.0f; limiterRelease = 300.0f; utility = 6.0f;
-        if (category == 6) // 808 / Bass
+        // 808 / BASS guide anchor: 61 Hz / +9.8 dB / Q 0.71.
+        // Compressor -10.1 dB, 4:1, 12 ms / 90 ms; Saturator 3 / 0 / 0.50.
+        freq[0] = 30.0f; type[0] = 0;
+        freq[1] = 61.0f; gain[1] = 9.8f; q[1] = 0.71f; type[1] = 2;
+        freq[2] = 160.0f; gain[2] = -2.0f; q[2] = 1.0f;
+        freq[3] = 650.0f; gain[3] = -1.5f;
+        freq[4] = 5000.0f; type[4] = 7;
+        threshold = -10.1f; ratio = 4.0f; attack = 12.0f; release = 90.0f;
+        drive = 3.0f; tone = 0.0f; satMix = 0.50f;
+        width = 1.0f; panL = 0.0f; panR = 0.0f;
+        input = 0.0f; ceiling = -1.0f; limiterRelease = 300.0f; utility = 0.0f;
+        freq[1] *= freqScale[variation];
+        gain[1] = juce::jlimit(-18.0f, 18.0f, gain[1] + gainShift[variation]);
+        q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[variation]);
+        gain[2] += (float)((variation % 5) - 2) * 0.7f;
+        threshold += (float)((variation % 5) - 2) * 0.8f;
+        attack = (variation % 2 == 0) ? 12.0f : 16.0f;
+        release = (variation % 3 == 0) ? 90.0f : (variation % 3 == 1 ? 110.0f : 75.0f);
+        drive = 2.0f + 0.35f * (float)variation;
+    }
+    else // MELODY
+    {
+        // Melody has three guide-layer anchors. Ten presets cycle through the
+        // three reference profiles and make controlled tonal/dynamic variations.
+        const int layer = variation % 3;
+        if (layer == 0)
         {
-            freq[0]=25; freq[1]=58; freq[2]=160; freq[3]=650; freq[4]=5200;
-            gain[0]=0; gain[1]=1.8f; gain[2]=-2.2f; gain[3]=-1.8f; gain[4]=0;
-            type[0]=0; type[1]=2; type[2]=3; type[3]=3; type[4]=6;
-            width=1.0f; drive=8.0f; satMix=1.0f;
+            freq[0] = 120.0f; type[0] = 0;
+            freq[1] = 824.0f; gain[1] = 7.9f; q[1] = 8.0f;
+            width = 0.30f; panL = 0.0f; panR = 0.0f;
+            threshold = -15.1f;
         }
-        else // Melody: mid/high clarity and three guide-based stereo profiles.
+        else if (layer == 1)
         {
-            freq[0]=120; freq[1]=340; freq[2]=1400; freq[3]=4800; freq[4]=15500;
-            gain[0]=0; gain[1]=-2.4f; gain[2]=0.8f; gain[3]=2.0f; gain[4]=1.3f;
-            type[0]=1; type[1]=3; type[2]=3; type[3]=3; type[4]=5;
-            drive=2.0f; satMix=1.0f;
-            if (variation % 3 == 0) width=0.30f;
-            else if (variation % 3 == 1) { width=0.45f; panL=-0.30f; panR=0.20f; }
-            else { width=0.55f; if (variation % 2 == 0) panL=-0.40f; else panR=0.40f; }
+            freq[0] = 120.0f; type[0] = 0;
+            freq[1] = 1024.0f; gain[1] = -3.6f; q[1] = 8.0f;
+            width = 0.45f; panL = -0.30f; panR = 0.30f;
+            threshold = -15.1f;
         }
-        const float freqSpread[10] { 0.70f, 0.78f, 0.86f, 0.93f, 1.0f, 1.08f, 1.17f, 1.28f, 1.40f, 1.55f };
-        const float eqSpread[10] { -2.5f, -2.0f, -1.4f, -0.8f, 0.0f, 0.8f, 1.4f, 2.0f, 2.6f, 3.2f };
-        for (int band = 0; band < 5; ++band)
+        else
         {
-            freq[band] *= std::pow(freqSpread[variation], band == 0 ? 0.5f : (band == 4 ? 0.7f : 1.0f));
-            if (band > 0) gain[band] += eqSpread[variation] * (band == 2 ? -0.55f : 0.65f);
+            freq[0] = 120.0f; type[0] = 0;
+            freq[1] = 219.0f; gain[1] = -18.0f; q[1] = 0.71f;
+            width = 0.55f; panL = -0.40f; panR = 0.40f;
+            threshold = -15.8f;
         }
-        threshold += centered * 2.0f;
-        attack *= (variation % 2 == 0 ? 0.8f : 1.25f);
-        release *= (variation % 2 == 0 ? 0.85f : 1.20f);
-        drive += centered * (category == 6 ? 1.0f : 0.5f);
+        if (layer == 0)
+        {
+            freq[2] = 1600.0f; gain[2] = -4.0f; q[2] = 8.0f; type[2] = 4;
+            freq[3] = 6500.0f; gain[3] = 0.0f; q[3] = 0.8f; type[3] = 5;
+        }
+        else if (layer == 1)
+        {
+            freq[2] = 1000.0f; gain[2] = -4.0f; q[2] = 8.0f; type[2] = 4;
+            freq[3] = 2300.0f; gain[3] = -3.0f; q[3] = 8.0f; type[3] = 4;
+        }
+        else
+        {
+            freq[0] = 500.0f;
+            freq[2] = 1700.0f; gain[2] = -3.5f; q[2] = 8.0f; type[2] = 4;
+            freq[3] = 3000.0f; gain[3] = -3.0f; q[3] = 8.0f; type[3] = 4;
+        }
+        freq[4] = 19000.0f; type[4] = 5;
+        ratio = 4.0f; attack = 12.0f; release = 90.0f;
+        drive = 2.0f; tone = 0.0f; satMix = 0.50f;
+        input = 0.0f; ceiling = -1.0f; limiterRelease = 300.0f; utility = 0.0f;
+
+        // Keep the first instance of each layer exactly on its guide values;
+        // subsequent instances are intentionally different but stay in-family.
+        const float layerFreqScale[10] { 1.0f, 0.88f, 1.12f, 0.76f, 1.28f, 0.94f, 1.06f, 0.82f, 1.20f, 0.98f };
+        if (variation >= 3)
+        {
+            freq[1] *= layerFreqScale[variation];
+            gain[1] = juce::jlimit(-18.0f, 18.0f, gain[1] + gainShift[variation]);
+            q[1] = juce::jlimit(0.2f, 8.0f, q[1] * qScale[variation]);
+            gain[2] += (float)((variation % 5) - 2) * 0.7f;
+            threshold += (float)((variation % 5) - 2) * 0.7f;
+            drive += (float)((variation % 4) - 1) * 0.25f;
+        }
     }
 
     for (int band = 0; band < 5; ++band)
@@ -754,12 +838,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     set("inputGain", input); set("ceiling", ceiling);
     set("limitRelease", limiterRelease); set("transient", transient);
     set("utilityGain", utility);
-    set("drumDrive", drumDrive); set("drumDamp", drumDamp);
-    set("drumBoom", drumBoom);
+    set("drumDrive", drumDrive); set("drumDamp", drumDamp); set("drumBoom", drumBoom);
     set("pan", 0.0f); set("monoFreq", 120.0f); set("haasMs", 0.0f);
 
     const auto& names = beat ? beatPresets : vocalPresets;
-    status.setText(names[safeId-1] + " LOADED — LISTEN & ADJUST TO SOURCE",
+    status.setText(names[safeId - 1] + " LOADED — GUIDE-BASED STARTING MIX",
                    juce::dontSendNotification);
 }
 
