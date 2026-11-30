@@ -1316,6 +1316,8 @@ void HFXAudioProcessorEditor::timerCallback()
         if (!foundPresetMatch)
             suggestedPresetId = firstPreset + 10;
         presetBox.setSelectedId(suggestedPresetId, juce::dontSendNotification);
+        const int suggestedNameIndex = juce::jlimit(0, presetNames.size() - 1, suggestedPresetId - 1);
+        const juce::String suggestedName = presetNames[suggestedNameIndex];
         status.setText("ANALYSIS COMPLETE  |  SUGGESTED: " + suggestedName
             + "  |  RMS " + juce::String(result.rmsDb, 1) + " dBFS  |  CREST " + juce::String(result.crestDb, 1) + " dB",
             juce::dontSendNotification);
