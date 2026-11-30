@@ -1122,6 +1122,93 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     for (int band = 0; band < 5; ++band)
         set("eqBandDynamic" + juce::String(band), 0.0f);
 
+    // PRESET NAME-DRIVEN TONE SHAPING
+    // The guide remains the role-specific starting curve. The preset name
+    // selects a purposeful tonal character so "Bright Presence", "Warm",
+    // "Clean", "Punch", etc. are meaningfully different and repeatable.
+    const auto& names = beat ? beatPresets : vocalPresets;
+    const juce::String presetName = names[safeId - 1].toLowerCase();
+
+    const bool isBright = presetName.contains("bright") || presetName.contains("presence")
+        || presetName.contains("crisp") || presetName.contains("snap")
+        || presetName.contains("air") || presetName.contains("tick");
+    const bool isClean = presetName.contains("clean") || presetName.contains("balanced")
+        || presetName.contains("studio") || presetName.contains("natural")
+        || presetName.contains("detail") || presetName.contains("articulation");
+    const bool isWarm = presetName.contains("warm") || presetName.contains("silky")
+        || presetName.contains("smooth") || presetName.contains("round")
+        || presetName.contains("soft") || presetName.contains("dark");
+    const bool isPunch = presetName.contains("punch") || presetName.contains("knock")
+        || presetName.contains("impact") || presetName.contains("attack")
+        || presetName.contains("deep") || presetName.contains("sub");
+    const bool isTight = presetName.contains("tight") || presetName.contains("dry")
+        || presetName.contains("short") || presetName.contains("control");
+
+    // Apply name-specific moves to the upper bands while preserving the
+    // guide's category-defining EQ points and filter topology.
+    if (isBright)
+    {
+        freq[3] = juce::jlimit(1800.0f, 15000.0f, freq[3] * 1.18f);
+        gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] + 2.2f);
+        freq[4] = juce::jlimit(6000.0f, 19500.0f, freq[4] * 0.96f);
+        gain[4] = juce::jlimit(-18.0f, 12.0f, gain[4] + 1.8f);
+    }
+    else if (isWarm)
+    {
+        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 0.88f);
+        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] + 1.5f);
+        gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] - 1.4f);
+        gain[4] = juce::jlimit(-18.0f, 12.0f, gain[4] - 1.0f);
+    }
+    else if (isPunch)
+    {
+        freq[1] = juce::jlimit(25.0f, 500.0f, freq[1] * 0.92f);
+        gain[1] = juce::jlimit(-18.0f, 12.0f, gain[1] + 1.8f);
+        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 1.12f);
+        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] - 1.2f);
+    }
+    else if (isTight)
+    {
+        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 1.08f);
+        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] - 2.0f);
+        q[2] = juce::jlimit(0.2f, 8.0f, q[2] * 1.12f);
+    }
+    else if (isClean)
+    {
+        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 0.95f);
+        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] - 1.2f);
+        gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] + 0.6f);
+    }
+    else
+    {
+        // Neutral/modern/balanced names receive a small, conservative
+        // midrange contour instead of a duplicate flat preset.
+        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 1.04f);
+        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] + 0.5f);
+    }
+
+    // A few names explicitly describe stereo placement. Do not disturb the
+    // guide's centered low end or the fixed role-specific pan requirements.
+    if (presetName.contains("wide") && (beat && category >= 7))
+        width = juce::jlimit(0.20f, 0.75f, width + 0.08f);
+
+    // Keep the requested core gain staging stable instead of randomizing it.
+    // "threshold" is HFX's compressor threshold control (-10.1 dB).
+    if (!beat || (beat && category >= 6))
+    {
+        threshold = -10.1f;
+        ratio = 4.0f;
+        attack = 12.0f;
+        release = 90.0f;
+    }
+    if (!beat)
+    {
+        input = 11.0f;       // Limiter input gain
+        ceiling = -1.0f;
+        limiterRelease = 300.0f;
+        utility = 6.0f;      // Utility gain
+    }
+
     for (int band = 0; band < 5; ++band)
     {
         set("eqBandFreq" + juce::String(band), freq[band]);
@@ -1141,7 +1228,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     set("drumDrive", drumDrive); set("drumDamp", drumDamp); set("drumBoom", drumBoom);
     set("pan", 0.0f); set("monoFreq", 120.0f); set("haasMs", 0.0f);
 
-    const auto& names = beat ? beatPresets : vocalPresets;
     status.setText(names[safeId - 1] + " LOADED — GUIDE-BASED STARTING MIX",
                    juce::dontSendNotification);
 }
