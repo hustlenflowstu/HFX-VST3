@@ -1128,7 +1128,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     // so the preset's character cannot be overwritten by the guide block.
     const auto& names = beat ? beatPresets : vocalPresets;
     const juce::String presetName = names[safeId - 1].toLowerCase();
-    const int v = variation;
+    const int characterSlot = variation;
 
     // Ten distinct, recallable tonal signatures. These are deliberately
     // stronger than the previous subtle offsets, but remain bounded.
@@ -1157,9 +1157,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         || presetName.contains("studio") || presetName.contains("natural")
         || presetName.contains("detail") || presetName.contains("articulation");
 
-    float lowMidMove = lowMidDb[v];
-    float presenceMove = presenceDb[v];
-    float airMove = airDb[v];
+    float lowMidMove = lowMidDb[characterSlot];
+    float presenceMove = presenceDb[characterSlot];
+    float airMove = airDb[characterSlot];
     if (bright) { presenceMove += 2.5f; airMove += 2.0f; }
     if (warm) { lowMidMove += 2.0f; presenceMove -= 1.5f; airMove -= 2.0f; }
     if (punch) { lowMidMove += 1.8f; presenceMove += 1.0f; }
@@ -1171,20 +1171,20 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] + lowMidMove);
     gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] + presenceMove);
     gain[4] = juce::jlimit(-18.0f, 12.0f, gain[4] + airMove);
-    q[2] = juce::jlimit(0.35f, 6.0f, q[2] * ((v % 2 == 0) ? 0.90f : 1.18f));
-    q[3] = juce::jlimit(0.35f, 6.0f, q[3] * ((bright || v % 3 == 0) ? 1.25f : 0.85f));
+    q[2] = juce::jlimit(0.35f, 6.0f, q[2] * ((characterSlot % 2 == 0) ? 0.90f : 1.18f));
+    q[3] = juce::jlimit(0.35f, 6.0f, q[3] * ((bright || characterSlot % 3 == 0) ? 1.25f : 0.85f));
 
     // Make the non-EQ processors contribute a clear but controlled identity.
     // Keep the user's requested fixed gain staging; only tone/dynamics change.
     if (!beat || category >= 6)
     {
-        ratio = compRatio[v];
-        attack = compAttack[v];
-        release = compRelease[v];
+        ratio = compRatio[characterSlot];
+        attack = compAttack[characterSlot];
+        release = compRelease[characterSlot];
         if (category != 6 || !beat)
         {
-            drive = satDrive[v];
-            satMix = satWet[v];
+            drive = satDrive[characterSlot];
+            satMix = satWet[characterSlot];
         }
     }
 
@@ -1195,9 +1195,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         const float drumDriveChoices[10] { 1.0f, 3.0f, 5.0f, 7.0f, 2.0f, 6.0f, 9.0f, 4.0f, 8.0f, 1.5f };
         const float drumDampChoices[10] { 15000.0f, 11500.0f, 8500.0f, 6500.0f, 13000.0f, 9500.0f, 5500.0f, 10500.0f, 7500.0f, 14000.0f };
         const float drumBoomChoices[10] { 0.0f, 4.0f, 8.0f, 12.0f, 2.0f, 6.0f, 15.0f, 3.0f, 10.0f, 5.0f };
-        drumDrive = drumDriveChoices[v];
-        drumDamp = drumDampChoices[v];
-        drumBoom = (category == 0) ? drumBoomChoices[v] : 0.0f;
+        drumDrive = drumDriveChoices[characterSlot];
+        drumDamp = drumDampChoices[characterSlot];
+        drumBoom = (category == 0) ? drumBoomChoices[characterSlot] : 0.0f;
         threshold = 0.0f; ratio = 1.0f;
         drive = 0.0f; satMix = 0.0f;
         input = 0.0f; utility = 0.0f; ceiling = 0.0f;
