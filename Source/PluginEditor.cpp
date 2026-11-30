@@ -1122,91 +1122,102 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     for (int band = 0; band < 5; ++band)
         set("eqBandDynamic" + juce::String(band), 0.0f);
 
-    // PRESET NAME-DRIVEN TONE SHAPING
-    // The guide remains the role-specific starting curve. The preset name
-    // selects a purposeful tonal character so "Bright Presence", "Warm",
-    // "Clean", "Punch", etc. are meaningfully different and repeatable.
+    // AUDIBLE PRESET CHARACTER ENGINE
+    // The guide EQ above is the role-specific reference. This final stage
+    // applies a stronger, repeatable sound profile AFTER the guide is loaded,
+    // so the preset's character cannot be overwritten by the guide block.
     const auto& names = beat ? beatPresets : vocalPresets;
     const juce::String presetName = names[safeId - 1].toLowerCase();
+    const int v = variation;
 
-    const bool isBright = presetName.contains("bright") || presetName.contains("presence")
+    // Ten distinct, recallable tonal signatures. These are deliberately
+    // stronger than the previous subtle offsets, but remain bounded.
+    const float lowMidDb[10] { -1.5f, -3.0f, 1.8f, -4.0f, 0.8f, -1.0f, 2.2f, -2.5f, 1.2f, 0.0f };
+    const float presenceDb[10] { 0.0f, 1.5f, 3.5f, -1.5f, 2.0f, 4.0f, -2.0f, 0.8f, 2.8f, -0.5f };
+    const float airDb[10] { 0.0f, 1.0f, 2.5f, -1.5f, 1.5f, 3.5f, -2.5f, 0.5f, 2.0f, -0.8f };
+    const float compRatio[10] { 3.0f, 4.0f, 5.0f, 2.5f, 4.5f, 6.0f, 3.5f, 5.5f, 2.8f, 4.2f };
+    const float compAttack[10] { 25.0f, 12.0f, 5.0f, 30.0f, 8.0f, 3.0f, 18.0f, 6.0f, 40.0f, 15.0f };
+    const float compRelease[10] { 150.0f, 90.0f, 60.0f, 180.0f, 75.0f, 45.0f, 120.0f, 55.0f, 220.0f, 100.0f };
+    const float satDrive[10] { 1.0f, 2.0f, 3.5f, 0.8f, 2.8f, 4.0f, 1.4f, 3.0f, 1.8f, 2.4f };
+    const float satWet[10] { 0.18f, 0.30f, 0.48f, 0.12f, 0.40f, 0.55f, 0.22f, 0.45f, 0.25f, 0.35f };
+
+    // Name semantics take priority over the generic slot signature.
+    const bool bright = presetName.contains("bright") || presetName.contains("presence")
         || presetName.contains("crisp") || presetName.contains("snap")
         || presetName.contains("air") || presetName.contains("tick");
-    const bool isClean = presetName.contains("clean") || presetName.contains("balanced")
-        || presetName.contains("studio") || presetName.contains("natural")
-        || presetName.contains("detail") || presetName.contains("articulation");
-    const bool isWarm = presetName.contains("warm") || presetName.contains("silky")
+    const bool warm = presetName.contains("warm") || presetName.contains("silky")
         || presetName.contains("smooth") || presetName.contains("round")
         || presetName.contains("soft") || presetName.contains("dark");
-    const bool isPunch = presetName.contains("punch") || presetName.contains("knock")
+    const bool punch = presetName.contains("punch") || presetName.contains("knock")
         || presetName.contains("impact") || presetName.contains("attack")
         || presetName.contains("deep") || presetName.contains("sub");
-    const bool isTight = presetName.contains("tight") || presetName.contains("dry")
+    const bool tight = presetName.contains("tight") || presetName.contains("dry")
         || presetName.contains("short") || presetName.contains("control");
+    const bool clean = presetName.contains("clean") || presetName.contains("balanced")
+        || presetName.contains("studio") || presetName.contains("natural")
+        || presetName.contains("detail") || presetName.contains("articulation");
 
-    // Apply name-specific moves to the upper bands while preserving the
-    // guide's category-defining EQ points and filter topology.
-    if (isBright)
+    float lowMidMove = lowMidDb[v];
+    float presenceMove = presenceDb[v];
+    float airMove = airDb[v];
+    if (bright) { presenceMove += 2.5f; airMove += 2.0f; }
+    if (warm) { lowMidMove += 2.0f; presenceMove -= 1.5f; airMove -= 2.0f; }
+    if (punch) { lowMidMove += 1.8f; presenceMove += 1.0f; }
+    if (tight) { lowMidMove -= 2.0f; presenceMove += 0.5f; }
+    if (clean) { lowMidMove -= 1.5f; presenceMove += 0.8f; airMove += 0.5f; }
+
+    // EQ is always shaped in the musical role's useful bands.
+    // Bell bands 2/3/4 are used for body, presence and air respectively.
+    gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] + lowMidMove);
+    gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] + presenceMove);
+    gain[4] = juce::jlimit(-18.0f, 12.0f, gain[4] + airMove);
+    q[2] = juce::jlimit(0.35f, 6.0f, q[2] * ((v % 2 == 0) ? 0.90f : 1.18f));
+    q[3] = juce::jlimit(0.35f, 6.0f, q[3] * ((bright || v % 3 == 0) ? 1.25f : 0.85f));
+
+    // Make the non-EQ processors contribute a clear but controlled identity.
+    // Keep the user's requested fixed gain staging; only tone/dynamics change.
+    if (!beat || category >= 6)
     {
-        freq[3] = juce::jlimit(1800.0f, 15000.0f, freq[3] * 1.18f);
-        gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] + 2.2f);
-        freq[4] = juce::jlimit(6000.0f, 19500.0f, freq[4] * 0.96f);
-        gain[4] = juce::jlimit(-18.0f, 12.0f, gain[4] + 1.8f);
-    }
-    else if (isWarm)
-    {
-        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 0.88f);
-        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] + 1.5f);
-        gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] - 1.4f);
-        gain[4] = juce::jlimit(-18.0f, 12.0f, gain[4] - 1.0f);
-    }
-    else if (isPunch)
-    {
-        freq[1] = juce::jlimit(25.0f, 500.0f, freq[1] * 0.92f);
-        gain[1] = juce::jlimit(-18.0f, 12.0f, gain[1] + 1.8f);
-        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 1.12f);
-        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] - 1.2f);
-    }
-    else if (isTight)
-    {
-        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 1.08f);
-        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] - 2.0f);
-        q[2] = juce::jlimit(0.2f, 8.0f, q[2] * 1.12f);
-    }
-    else if (isClean)
-    {
-        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 0.95f);
-        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] - 1.2f);
-        gain[3] = juce::jlimit(-18.0f, 12.0f, gain[3] + 0.6f);
-    }
-    else
-    {
-        // Neutral/modern/balanced names receive a small, conservative
-        // midrange contour instead of a duplicate flat preset.
-        freq[2] = juce::jlimit(100.0f, 5000.0f, freq[2] * 1.04f);
-        gain[2] = juce::jlimit(-18.0f, 12.0f, gain[2] + 0.5f);
+        ratio = compRatio[v];
+        attack = compAttack[v];
+        release = compRelease[v];
+        if (category != 6 || !beat)
+        {
+            drive = satDrive[v];
+            satMix = satWet[v];
+        }
     }
 
-    // A few names explicitly describe stereo placement. Do not disturb the
-    // guide's centered low end or the fixed role-specific pan requirements.
-    if (presetName.contains("wide") && (beat && category >= 7))
-        width = juce::jlimit(0.20f, 0.75f, width + 0.08f);
-
-    // Keep the requested core gain staging stable instead of randomizing it.
-    // "threshold" is HFX's compressor threshold control (-10.1 dB).
-    if (!beat || (beat && category >= 6))
+    // Drum stems have no compressor/limiter/utility chain. Drum Bus controls
+    // carry the character instead, with intentionally wider variation.
+    if (beat && category <= 5)
     {
-        threshold = -10.1f;
-        ratio = 4.0f;
-        attack = 12.0f;
-        release = 90.0f;
+        const float drumDriveChoices[10] { 1.0f, 3.0f, 5.0f, 7.0f, 2.0f, 6.0f, 9.0f, 4.0f, 8.0f, 1.5f };
+        const float drumDampChoices[10] { 15000.0f, 11500.0f, 8500.0f, 6500.0f, 13000.0f, 9500.0f, 5500.0f, 10500.0f, 7500.0f, 14000.0f };
+        const float drumBoomChoices[10] { 0.0f, 4.0f, 8.0f, 12.0f, 2.0f, 6.0f, 15.0f, 3.0f, 10.0f, 5.0f };
+        drumDrive = drumDriveChoices[v];
+        drumDamp = drumDampChoices[v];
+        drumBoom = (category == 0) ? drumBoomChoices[v] : 0.0f;
+        threshold = 0.0f; ratio = 1.0f;
+        drive = 0.0f; satMix = 0.0f;
+        input = 0.0f; utility = 0.0f; ceiling = 0.0f;
     }
+
+    // Fixed gain values requested by the user. HFX labels compressor
+    // threshold as its compressor level control.
     if (!beat)
     {
-        input = 11.0f;       // Limiter input gain
+        threshold = -10.1f;
+        input = 11.0f;
         ceiling = -1.0f;
-        limiterRelease = 300.0f;
-        utility = 6.0f;      // Utility gain
+        utility = 6.0f;
+    }
+    else if (category >= 6)
+    {
+        threshold = -10.1f;
+        input = 0.0f;
+        utility = 0.0f;
+        ceiling = -1.0f;
     }
 
     for (int band = 0; band < 5; ++band)
