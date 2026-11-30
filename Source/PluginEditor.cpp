@@ -344,11 +344,12 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     autoMix.onClick = [this]
     {
-        autoMixWaitTicks = 80;
+        autoMixWaitTicks = 0;
+        autoMixAnimationFrame = 0;
+        autoMixOverlayActive = true;
         processor.requestAutoMix();
-        status.setText("AUTO-MIX ANALYSIS STARTED — PLAY AUDIO FOR 4 SECONDS", juce::dontSendNotification);
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "HFX AUTO-MIX",
-            "Analyzing your incoming audio. Keep playback running for 4 seconds. HFX will then prepare a suggested starting mix.");
+        status.setText("AUTO-MIX LISTENING — PLAY AUDIO FOR 4 SECONDS", juce::dontSendNotification);
+        repaint();
     };
     addAndMakeVisible(autoMix);
     bypass.setClickingTogglesState(true);
@@ -1258,15 +1259,22 @@ void HFXAudioProcessorEditor::timerCallback()
     leftMeterText.setText("L PEAK  " + juce::String(processor.leftPeakDb(), 1) + " dBFS", juce::dontSendNotification);
     rightMeterText.setText("R PEAK  " + juce::String(processor.rightPeakDb(), 1) + " dBFS", juce::dontSendNotification);
     rmsText.setText("OUTPUT  " + juce::String(processor.outputRmsDb(), 1) + " dBFS", juce::dontSendNotification);
-    if (autoMixWaitTicks > 0 && !processor.autoMixReady())
+    if (autoMixOverlayActive)
     {
-        --autoMixWaitTicks;
-        const int secondsLeft = (autoMixWaitTicks + 19) / 20;
-        status.setText("ANALYZING AUDIO — " + juce::String(secondsLeft) + " SEC", juce::dontSendNotification);
+        ++autoMixAnimationFrame;
+        if (!processor.autoMixReady())
+        {
+            const float progress = processor.autoMixProgress();
+            const int percent = (int)std::round(progress * 100.0f);
+            status.setText(progress > 0.001f
+                ? "ANALYZING TRACK — " + juce::String(percent) + "%"
+                : "WAITING FOR AUDIO — PRESS PLAY IN YOUR DAW", juce::dontSendNotification);
+        }
     }
     repaint();
     if (processor.autoMixReady())
     {
+        autoMixOverlayActive = false;
         const auto result = processor.takeAutoMixResult();
         auto set = [this](const char* key, float value)
         {
@@ -1275,7 +1283,42 @@ void HFXAudioProcessorEditor::timerCallback()
         set("eqBandGain0", result.eqLow); set("eqBandGain1", result.eqLowMid);
         set("eqBandGain2", result.eqMid); set("eqBandGain3", result.eqHighMid); set("eqBandGain4", result.eqHigh);
         set("threshold", result.threshold); set("drive", result.drive); set("width", result.width); set("inputGain", result.inputGain);
-        status.setText("AUTO-MIX SUGGESTIONS APPLIED  |  LOW " + juce::String(result.eqLow, 1) + " dB  |  MID " + juce::String(result.eqMid, 1) + " dB  |  HIGH " + juce::String(result.eqHigh, 1) + " dB", juce::dontSendNotification);
+        const bool beatMode = trackMode.getSelectedId() == 2;
+        int category = 0;
+        if (beatMode)
+            category = stemRole.getSelectedId() >= 8 ? 7 : juce::jlimit(0, 7, stemRole.getSelectedId() - 1);
+        else if (presetBox.getSelectedId() > 0)
+            category = juce::jlimit(0, 3, (presetBox.getSelectedId() - 1) / 10);
+        juce::StringArray preferredWords;
+        if (result.eqLow < -1.0f) preferredWords.addArray({ "Tight", "Control", "Clean" });
+        else if (result.eqLow > 1.0f) preferredWords.addArray({ "Warm", "Deep", "Body" });
+        else if (result.eqHigh < -1.0f) preferredWords.addArray({ "Smooth", "Soft", "Dark" });
+        else if (result.eqHigh > 1.0f) preferredWords.addArray({ "Bright", "Presence", "Air", "Crisp" });
+        else if (result.crestDb > 14.0f) preferredWords.addArray({ "Punch", "Impact", "Attack", "Crack" });
+        else preferredWords.addArray({ "Balanced", "Clean", "Studio" });
+
+        const auto& presetNames = beatMode ? beatPresets : vocalPresets;
+        const int firstPreset = category * 10;
+        int suggestedPresetId = firstPreset + 10; // safe balanced fallback within this role
+        bool foundPresetMatch = false;
+        for (int word = 0; word < preferredWords.size() && !foundPresetMatch; ++word)
+            for (int slot = 0; slot < 10; ++slot)
+            {
+                const int candidate = firstPreset + slot;
+                if (candidate >= presetNames.size()) continue;
+                if (presetNames[candidate].containsIgnoreCase(preferredWords[word]))
+                {
+                    suggestedPresetId = candidate + 1;
+                    foundPresetMatch = true;
+                    break;
+                }
+            }
+        if (!foundPresetMatch)
+            suggestedPresetId = firstPreset + 10;
+        presetBox.setSelectedId(suggestedPresetId, juce::dontSendNotification);
+        status.setText("ANALYSIS COMPLETE  |  SUGGESTED: " + suggestedName
+            + "  |  RMS " + juce::String(result.rmsDb, 1) + " dBFS  |  CREST " + juce::String(result.crestDb, 1) + " dB",
+            juce::dontSendNotification);
     }
 }
 
@@ -1308,6 +1351,51 @@ void HFXAudioProcessorEditor::paint(juce::Graphics& g)
     const float right = juce::jlimit(0.0f, 1.0f, (processor.rightPeakDb() + 60.0f) / 60.0f);
     g.setColour(HFXColours::orange); g.fillRoundedRectangle((float)mx + 2.0f, 483.0f - left * 276.0f, 14.0f, left * 276.0f, 3.0f); g.fillRoundedRectangle((float)mx + 28.0f, 483.0f - right * 276.0f, 14.0f, right * 276.0f, 3.0f);
     g.setColour(HFXColours::muted); g.setFont(10.0f); g.drawText("L", mx, 490, 18, 14, juce::Justification::centred); g.drawText("R", mx + 26, 490, 18, 14, juce::Justification::centred);
+
+    // HFX orange spectrum-loading modal. The radial bars react to the live input spectrum.
+    if (autoMixOverlayActive)
+    {
+        g.setColour(juce::Colours::black.withAlpha(0.78f));
+        g.fillRect(getLocalBounds());
+        const float panelW = 430.0f, panelH = 330.0f;
+        const auto panel = juce::Rectangle<float>((getWidth() - panelW) * 0.5f,
+                                                   (getHeight() - panelH) * 0.5f, panelW, panelH);
+        g.setColour(HFXColours::panel); g.fillRoundedRectangle(panel, 18.0f);
+        g.setColour(HFXColours::orange.withAlpha(0.85f)); g.drawRoundedRectangle(panel, 18.0f, 1.5f);
+        const float cx = panel.getCentreX(), cy = panel.getY() + 145.0f;
+        const float baseRadius = 74.0f;
+        g.setColour(HFXColours::grid);
+        g.drawEllipse(cx - baseRadius, cy - baseRadius, baseRadius * 2.0f, baseRadius * 2.0f, 7.0f);
+        const float progress = juce::jlimit(0.0f, 1.0f, processor.autoMixProgress());
+        juce::Path progressArc;
+        progressArc.addCentredArc(cx, cy, baseRadius + 13.0f, baseRadius + 13.0f, 0.0f,
+                                  -juce::MathConstants<float>::halfPi,
+                                  -juce::MathConstants<float>::halfPi + juce::MathConstants<float>::twoPi * progress,
+                                  true);
+        g.setColour(HFXColours::orange); g.strokePath(progressArc, juce::PathStrokeType(5.0f));
+        for (int i = 0; i < 64; ++i)
+        {
+            const float angle = juce::MathConstants<float>::twoPi * (float)i / 64.0f
+                              - juce::MathConstants<float>::halfPi;
+            const int bin = juce::jlimit(1, 1800, (int)std::round(std::pow(2.0f, (float)i / 63.0f * 10.8f)));
+            const float level = juce::jlimit(0.0f, 1.0f, processor.spectrumAt(bin));
+            const float pulse = 5.0f + level * 23.0f + ((i + autoMixAnimationFrame / 2) % 7 == 0 ? 3.0f : 0.0f);
+            const juce::Point<float> a(cx + std::cos(angle) * (baseRadius + 22.0f),
+                                       cy + std::sin(angle) * (baseRadius + 22.0f));
+            const juce::Point<float> b(cx + std::cos(angle) * (baseRadius + 22.0f + pulse),
+                                       cy + std::sin(angle) * (baseRadius + 22.0f + pulse));
+            g.setColour(HFXColours::orange.withAlpha(0.35f + 0.65f * level));
+            g.drawLine({ a, b }, (i % 4 == 0) ? 3.0f : 1.5f);
+        }
+        g.setColour(HFXColours::white); g.setFont(juce::Font(22.0f, juce::Font::bold));
+        g.drawText("HFX AUTO-MIX", panel.withY(panel.getY() + 20.0f).withHeight(30.0f), juce::Justification::centred);
+        g.setColour(HFXColours::muted); g.setFont(11.0f);
+        const juce::String message = progress > 0.001f
+            ? "ANALYZING INPUT  •  " + juce::String((int)std::round(progress * 100.0f)) + "%"
+            : "PLAY YOUR TRACK TO BEGIN ANALYSIS";
+        g.drawText(message, panel.withY(panel.getBottom() - 54.0f).withHeight(20.0f), juce::Justification::centred);
+        g.setColour(HFXColours::orange); g.drawText("SPECTRUM  /  DYNAMICS  /  STEREO", panel.withY(panel.getBottom() - 30.0f).withHeight(16.0f), juce::Justification::centred);
+    }
 }
 
 void HFXAudioProcessorEditor::resized()

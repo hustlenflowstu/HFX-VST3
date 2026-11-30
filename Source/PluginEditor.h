@@ -45,6 +45,8 @@ private:
     int selectedEqBand = 2;
     int lastPresetMode = -1;
     int autoMixWaitTicks = 0;
+    int autoMixAnimationFrame = 0;
+    bool autoMixOverlayActive = false;
 
     const std::array<std::array<const char*, 4>, 7> ids {{
         {{ "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0" }},

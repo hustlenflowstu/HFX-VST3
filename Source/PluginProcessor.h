@@ -36,6 +36,7 @@ public:
 
     void requestAutoMix() noexcept;
     bool autoMixReady() const noexcept { return resultReady.load(std::memory_order_acquire); }
+    float autoMixProgress() const noexcept { return autoMixProgressValue.load(std::memory_order_relaxed); }
     struct MixResult { float eqGain, threshold, drive, width, inputGain, rmsDb, crestDb; float eqLow, eqLowMid, eqMid, eqHighMid, eqHigh; };
     MixResult takeAutoMixResult() noexcept;
 
@@ -158,6 +159,7 @@ private:
     std::atomic<bool> autoMixRequested { false };
     std::atomic<bool> autoMixResetPending { false };
     std::atomic<bool> resultReady { false };
+    std::atomic<float> autoMixProgressValue { 0.0f };
     double analysisCount = 0.0;
     double analysisSquares = 0.0;
     double analysisLowSquares = 0.0, analysisMidSquares = 0.0, analysisHighSquares = 0.0;

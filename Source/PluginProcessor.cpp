@@ -713,6 +713,7 @@ float HFXAudioProcessor::polarLevelAt(int index) const noexcept
 void HFXAudioProcessor::requestAutoMix() noexcept
 {
     resultReady.store(false, std::memory_order_release);
+    autoMixProgressValue.store(0.0f, std::memory_order_relaxed);
     autoMixResetPending.store(true, std::memory_order_release);
     autoMixRequested.store(true, std::memory_order_release);
 }
@@ -754,6 +755,8 @@ void HFXAudioProcessor::analyzeAutoMix(const juce::AudioBuffer<float>& b)
     }
 
     const double target = sampleRateHz * 4.0 * (double)juce::jmax(1, b.getNumChannels());
+    autoMixProgressValue.store((float)juce::jlimit(0.0, 1.0, analysisCount / juce::jmax(1.0, target)),
+                                std::memory_order_relaxed);
     if (analysisCount >= target)
     {
         const float rms = (float)std::sqrt(analysisSquares / juce::jmax(1.0, analysisCount));
@@ -766,10 +769,13 @@ void HFXAudioProcessor::analyzeAutoMix(const juce::AudioBuffer<float>& b)
         const float lowDb = juce::Decibels::gainToDecibels(std::sqrt((float)(analysisLowSquares / bandCount)), -90.0f);
         const float midDb = juce::Decibels::gainToDecibels(std::sqrt((float)(analysisMidSquares / bandCount)), -90.0f);
         const float highDb = juce::Decibels::gainToDecibels(std::sqrt((float)(analysisHighSquares / bandCount)), -90.0f);
-        // Adaptive tonal-balance suggestions: restrained corrections, never an automatic mastering target.
-        const float lowCorrection = juce::jlimit(-3.0f, 3.0f, (midDb - lowDb) * 0.18f);
-        const float midCorrection = juce::jlimit(-2.0f, 2.0f, ((lowDb + highDb) * 0.5f - midDb) * 0.12f);
-        const float highCorrection = juce::jlimit(-3.0f, 3.0f, (midDb - highDb) * 0.16f);
+        // Multi-feature starting-point analysis. This is signal analysis (balance, crest factor
+        // and stereo correlation), not genre recognition or a substitute for critical listening.
+        const float lowVsMid = lowDb - midDb;
+        const float highVsMid = highDb - midDb;
+        const float lowCorrection = juce::jlimit(-3.0f, 3.0f, -lowVsMid * 0.22f);
+        const float midCorrection = juce::jlimit(-2.0f, 2.0f, ((lowDb + highDb) * 0.5f - midDb) * 0.16f);
+        const float highCorrection = juce::jlimit(-3.0f, 3.0f, -highVsMid * 0.20f);
         resultEqBands[0].store(lowCorrection);
         resultEqBands[1].store(lowCorrection * 0.35f);
         resultEqBands[2].store(midCorrection);
@@ -778,11 +784,14 @@ void HFXAudioProcessor::analyzeAutoMix(const juce::AudioBuffer<float>& b)
         resultEq.store(lowCorrection);
         resultThreshold.store(juce::jlimit(-32.0f, -8.0f, rmsDb + (beat ? 9.0f : 6.0f)));
         resultDrive.store(juce::jlimit(0.5f, 5.0f, 0.8f + juce::jmax(0.0f, crest - 8.0f) * 0.12f));
-        resultWidth.store(beat ? 1.05f : 1.02f);
-        resultInput.store(juce::jlimit(-3.0f, 6.0f, -10.0f - peakDb));
+        const float correlation = stereoCorrelationValue.load(std::memory_order_relaxed);
+        const float suggestedWidth = correlation < 0.15f ? 0.98f : (correlation > 0.85f ? (beat ? 1.06f : 1.03f) : 1.01f);
+        resultWidth.store(suggestedWidth);
+        resultInput.store(juce::jlimit(-3.0f, 3.0f, -12.0f - peakDb));
         resultRms.store(rmsDb);
         resultCrest.store(crest);
         autoMixRequested.store(false, std::memory_order_release);
+        autoMixProgressValue.store(1.0f, std::memory_order_relaxed);
         resultReady.store(true, std::memory_order_release);
     }
 }
