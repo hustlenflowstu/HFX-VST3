@@ -353,25 +353,34 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(stemRole);
     stemRole.onChange = [this]
     {
+        saveCurrentRoleState();
         const int selectedRole = stemRole.getSelectedId();
+        processor.setSelectedUiRole(trackMode.getSelectedId() == 2, selectedRole);
         const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
         if (auto* roleParam = processor.state().getParameter("stemRole"))
             roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
+        activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
+        restoreCurrentRoleState();
         updateTabVisibility();
         resized();
         repaint();
     };
     trackMode.onChange = [this]
     {
+        saveCurrentRoleState();
         refreshRoleChoices();
+        activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
+        restoreCurrentRoleState();
         updateTabVisibility();
         resized();
         repaint();
     };
     refreshRoleChoices();
+    activeRoleStateKey = getCurrentRoleStateKey();
     refreshPresetChoices();
+    restoreCurrentRoleState();
     lastPresetMode = trackMode.getSelectedId();
 
     presetBox.onChange = [this]
@@ -466,9 +475,46 @@ HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
+
+int HFXAudioProcessorEditor::getCurrentRoleStateKey() const noexcept
+{
+    const int selectedRole = juce::jmax(1, stemRole.getSelectedId());
+    if (trackMode.getSelectedId() == 2)
+        return 2 + juce::jlimit(0, 9, selectedRole - 1);
+    return juce::jlimit(0, 1, selectedRole - 1);
+}
+
+void HFXAudioProcessorEditor::saveCurrentRoleState()
+{
+    if (activeRoleStateKey >= 0)
+        processor.storeRoleSnapshot(activeRoleStateKey, presetBox.getSelectedId());
+}
+
+void HFXAudioProcessorEditor::restoreCurrentRoleState()
+{
+    if (activeRoleStateKey < 0)
+        return;
+    if (processor.restoreRoleSnapshot(activeRoleStateKey))
+    {
+        const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
+        if (savedPreset > 0)
+            presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
+    }
+    else
+    {
+        const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
+        if (savedPreset > 0)
+            presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
+    }
+    rebuildAttachments();
+    updateTabVisibility();
+}
+
 void HFXAudioProcessorEditor::refreshRoleChoices()
 {
     const bool beat = trackMode.getSelectedId() == 2;
+    const int previousRole = stemRole.getSelectedId();
+    const int savedUiRole = processor.getSelectedUiRole(beat);
     stemRole.onChange = nullptr;
     stemRole.clear(juce::dontSendNotification);
 
@@ -484,26 +530,31 @@ void HFXAudioProcessorEditor::refreshRoleChoices()
         stemRole.addItem("MAIN MELODY", 8);
         stemRole.addItem("MELODY LAYER 2", 9);
         stemRole.addItem("MELODY LAYER 3", 10);
-        stemRole.setSelectedId(1, juce::dontSendNotification);
+        stemRole.setSelectedId(savedUiRole > 0 ? savedUiRole : juce::jlimit(1, 10, previousRole > 0 ? previousRole : 1), juce::dontSendNotification);
     }
     else
     {
         stemRole.addItem("MAIN VOCAL", 1);
         stemRole.addItem("VOCAL LAYER 2", 2);
-        stemRole.setSelectedId(1, juce::dontSendNotification);
+        stemRole.setSelectedId(savedUiRole > 0 ? savedUiRole : juce::jlimit(1, 2, previousRole > 0 ? previousRole : 1), juce::dontSendNotification);
     }
 
+    processor.setSelectedUiRole(beat, stemRole.getSelectedId());
     const int dspRole = stemRole.getSelectedId() >= 8 ? 8 : stemRole.getSelectedId();
     if (auto* roleParam = processor.state().getParameter("stemRole"))
         roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
 
     stemRole.onChange = [this]
     {
+        saveCurrentRoleState();
         const int selectedRole = stemRole.getSelectedId();
+        processor.setSelectedUiRole(trackMode.getSelectedId() == 2, selectedRole);
         const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
         if (auto* roleParam = processor.state().getParameter("stemRole"))
             roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
+        activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
+        restoreCurrentRoleState();
         updateTabVisibility();
         resized();
         repaint();
@@ -1290,6 +1341,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     set("drumDrive", drumDrive); set("drumDamp", drumDamp); set("drumBoom", drumBoom);
     set("pan", 0.0f); set("monoFreq", 120.0f); set("haasMs", 0.0f);
 
+    processor.storeRoleSnapshot(getCurrentRoleStateKey(), safeId);
     status.setText(names[safeId - 1] + " LOADED — GUIDE-BASED STARTING MIX",
                    juce::dontSendNotification);
 }
@@ -1299,9 +1351,12 @@ void HFXAudioProcessorEditor::timerCallback()
     const int currentMode = trackMode.getSelectedId();
     if (currentMode != lastPresetMode)
     {
+        saveCurrentRoleState();
         lastPresetMode = currentMode;
-        refreshPresetChoices();
         refreshRoleChoices();
+        activeRoleStateKey = getCurrentRoleStateKey();
+        refreshPresetChoices();
+        restoreCurrentRoleState();
         updateTabVisibility();
         resized();
     }

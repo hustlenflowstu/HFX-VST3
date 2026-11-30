@@ -34,6 +34,13 @@ public:
     juce::AudioProcessorValueTreeState& state() noexcept { return apvts; }
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
 
+    // Per-role preset and parameter snapshots, persisted with the plugin state.
+    void storeRoleSnapshot(int roleKey, int presetId);
+    bool restoreRoleSnapshot(int roleKey);
+    int getRolePresetId(int roleKey) const;
+    void setSelectedUiRole(bool beatMode, int roleId);
+    int getSelectedUiRole(bool beatMode) const;
+
     void requestAutoMix() noexcept;
     bool autoMixReady() const noexcept { return resultReady.load(std::memory_order_acquire); }
     float autoMixProgress() const noexcept { return autoMixProgressValue.load(std::memory_order_relaxed); }

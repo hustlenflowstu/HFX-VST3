@@ -56,6 +56,7 @@ private:
     int activeTab = 0;
     int selectedEqBand = 2;
     int lastPresetMode = -1;
+    int activeRoleStateKey = -1;
     int autoMixWaitTicks = 0;
     int autoMixAnimationFrame = 0;
     bool autoMixOverlayActive = false;
@@ -83,6 +84,9 @@ private:
     void rebuildAttachments();
     void timerCallback() override;
     void applyPreset(int);
+    int getCurrentRoleStateKey() const noexcept;
+    void saveCurrentRoleState();
+    void restoreCurrentRoleState();
     void refreshPresetChoices();
     void refreshRoleChoices();
     void updateTabVisibility();

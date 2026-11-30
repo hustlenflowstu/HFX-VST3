@@ -806,6 +806,78 @@ HFXAudioProcessor::MixResult HFXAudioProcessor::takeAutoMixResult() noexcept
     return r;
 }
 
+
+void HFXAudioProcessor::storeRoleSnapshot(int roleKey, int presetId)
+{
+    roleKey = juce::jlimit(0, 11, roleKey);
+    auto snapshot = apvts.copyState();
+
+    // Do not nest old snapshots inside the newly stored snapshot.
+    for (int i = 0; i < 12; ++i)
+    {
+        snapshot.removeProperty("hfxRoleSnapshot" + juce::String(i), nullptr);
+        snapshot.removeProperty("hfxRolePreset" + juce::String(i), nullptr);
+    }
+
+    if (auto xml = snapshot.createXml())
+        apvts.state.setProperty("hfxRoleSnapshot" + juce::String(roleKey),
+                                xml->toString(), nullptr);
+    apvts.state.setProperty("hfxRolePreset" + juce::String(roleKey),
+                            juce::jmax(0, presetId), nullptr);
+}
+
+bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
+{
+    roleKey = juce::jlimit(0, 11, roleKey);
+    const auto snapshotText = apvts.state.getProperty(
+        "hfxRoleSnapshot" + juce::String(roleKey)).toString();
+    if (snapshotText.isEmpty())
+        return false;
+
+    auto xml = juce::XmlDocument::parse(snapshotText);
+    if (xml == nullptr)
+        return false;
+
+    auto restored = juce::ValueTree::fromXml(*xml);
+    if (!restored.isValid())
+        return false;
+
+    // Preserve all role snapshots while replacing the active parameter state.
+    for (int i = 0; i < 12; ++i)
+    {
+        const auto snapshotKey = "hfxRoleSnapshot" + juce::String(i);
+        const auto presetKey = "hfxRolePreset" + juce::String(i);
+        const auto snapshotValue = apvts.state.getProperty(snapshotKey);
+        const auto presetValue = apvts.state.getProperty(presetKey);
+        if (!snapshotValue.isVoid()) restored.setProperty(snapshotKey, snapshotValue, nullptr);
+        if (!presetValue.isVoid()) restored.setProperty(presetKey, presetValue, nullptr);
+    }
+
+    apvts.replaceState(restored);
+    return true;
+}
+
+int HFXAudioProcessor::getRolePresetId(int roleKey) const
+{
+    roleKey = juce::jlimit(0, 11, roleKey);
+    return (int)apvts.state.getProperty("hfxRolePreset" + juce::String(roleKey), 0);
+}
+
+void HFXAudioProcessor::setSelectedUiRole(bool beatMode, int roleId)
+{
+    const int maximum = beatMode ? 10 : 2;
+    apvts.state.setProperty(beatMode ? "hfxSelectedBeatRole" : "hfxSelectedVocalRole",
+                            juce::jlimit(1, maximum, roleId), nullptr);
+}
+
+int HFXAudioProcessor::getSelectedUiRole(bool beatMode) const
+{
+    const int maximum = beatMode ? 10 : 2;
+    const int defaultRole = 1;
+    return juce::jlimit(1, maximum,
+        (int)apvts.state.getProperty(beatMode ? "hfxSelectedBeatRole" : "hfxSelectedVocalRole", defaultRole));
+}
+
 void HFXAudioProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
     auto copy = apvts.copyState();
