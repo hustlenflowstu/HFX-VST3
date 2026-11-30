@@ -969,6 +969,156 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
         }
     }
+    // PRESET VOICING ENGINE
+    // The EQ guide is the tonal starting point, not a single frozen preset.
+    // Each preset number has a repeatable voicing so users can audition,
+    // compare and recall distinct mixes instead of getting the same setup.
+    // These are curated variations (not runtime randomness) for DAW recall.
+    const float presetFreqScale[10] {
+        1.00f, 0.88f, 1.13f, 0.94f, 1.19f,
+        0.82f, 1.07f, 0.91f, 1.16f, 0.98f
+    };
+    const float presetGainShift[10] {
+        0.0f, -1.8f, 1.6f, -0.9f, 2.2f,
+        -2.4f, 1.0f, -1.3f, 1.9f, -0.4f
+    };
+    const float presetQScale[10] {
+        1.00f, 0.86f, 1.14f, 0.93f, 1.22f,
+        0.80f, 1.08f, 0.90f, 1.17f, 0.97f
+    };
+    const float compThresholdShift[10] {
+        0.0f, -2.5f, 2.0f, -4.0f, 1.0f,
+        -1.2f, 3.0f, -3.0f, 1.8f, -0.5f
+    };
+    const float compRatioSet[10] {
+        4.0f, 3.0f, 5.0f, 2.5f, 4.5f,
+        3.5f, 6.0f, 2.8f, 5.5f, 4.0f
+    };
+    const float compAttackSet[10] {
+        12.0f, 5.0f, 20.0f, 8.0f, 30.0f,
+        3.0f, 16.0f, 10.0f, 25.0f, 6.0f
+    };
+    const float compReleaseSet[10] {
+        90.0f, 60.0f, 140.0f, 80.0f, 180.0f,
+        45.0f, 110.0f, 70.0f, 160.0f, 100.0f
+    };
+    const float satDriveSet[10] {
+        2.0f, 1.0f, 3.2f, 1.5f, 4.0f,
+        0.8f, 2.7f, 1.8f, 3.6f, 2.3f
+    };
+    const float satMixSet[10] {
+        0.25f, 0.18f, 0.38f, 0.30f, 0.45f,
+        0.15f, 0.33f, 0.22f, 0.40f, 0.28f
+    };
+    const float widthSet[10] {
+        1.00f, 0.75f, 1.15f, 0.90f, 1.30f,
+        0.65f, 1.08f, 0.82f, 1.22f, 0.95f
+    };
+    const float drumDriveSet[10] {
+        2.0f, 4.5f, 1.0f, 6.0f, 3.2f,
+        0.5f, 5.0f, 2.6f, 7.0f, 3.8f
+    };
+    const float drumDampSet[10] {
+        11000.0f, 7800.0f, 12500.0f, 6200.0f, 9500.0f,
+        14500.0f, 8500.0f, 10500.0f, 7000.0f, 11800.0f
+    };
+    const float drumBoomSet[10] {
+        0.0f, 8.0f, 3.0f, 12.0f, 5.0f,
+        0.0f, 10.0f, 2.0f, 15.0f, 6.0f
+    };
+
+    const int v = variation;
+    // Keep filter topology and the guide's broad tonal direction, while
+    // varying every preset's curve enough to make the choices audible.
+    for (int band = 0; band < 5; ++band)
+    {
+        const float bandWeight = (band == 0 || band == 4) ? 0.35f : 1.0f;
+        const float frequencyFactor = 1.0f + (presetFreqScale[v] - 1.0f) * bandWeight;
+        freq[band] = juce::jlimit(20.0f, 20000.0f, freq[band] * frequencyFactor);
+        if (band >= 1 && band <= 3)
+            gain[band] = juce::jlimit(-18.0f, 12.0f,
+                gain[band] + presetGainShift[v] * (band == 2 ? 1.0f : 0.55f));
+        q[band] = juce::jlimit(0.20f, 8.0f, q[band] * presetQScale[v]);
+    }
+
+    if (!beat)
+    {
+        // Vocal: retain the requested 4:1 / fast-to-medium compression,
+        // moderate saturation, centered image and controlled final level.
+        threshold = juce::jlimit(-30.0f, -5.0f, threshold + compThresholdShift[v]);
+        ratio = compRatioSet[v];
+        attack = compAttackSet[v];
+        release = compReleaseSet[v];
+        drive = satDriveSet[v];
+        satMix = satMixSet[v];
+        width = juce::jlimit(0.70f, 1.20f, widthSet[v]);
+        panL = panR = 0.0f;
+        input = juce::jlimit(3.0f, 11.0f, 8.0f + (float)((v % 4) - 1) * 0.8f);
+        ceiling = -1.0f;
+        limiterRelease = (v % 2 == 0) ? 250.0f : 350.0f;
+        utility = 3.0f + (float)(v % 4) * 0.7f;
+    }
+    else if (category <= 5)
+    {
+        // Drum/percussion stems use the Drum Bus path only. No compressor,
+        // saturator, limiter or utility is introduced for these six roles.
+        drumDrive = drumDriveSet[v];
+        drumDamp = drumDampSet[v];
+        drumBoom = drumBoomSet[v];
+        threshold = 0.0f; ratio = 1.0f;
+        drive = 0.0f; satMix = 0.0f;
+        input = 0.0f; utility = 0.0f; ceiling = 0.0f;
+        // Keep the guide's role placement but make the stereo treatment
+        // selectable across variants without collapsing mono compatibility.
+        if (category == 0 || category == 1)
+        {
+            width = (category == 0) ? 1.0f : 0.40f;
+            panL = panR = 0.0f;
+        }
+        else if (category == 2)
+        {
+            width = (v % 2 == 0) ? 0.10f : 0.18f;
+            panL = -0.20f; panR = 0.20f;
+        }
+        else if (category == 3)
+        {
+            width = 0.10f; panL = -0.20f; panR = 0.0f;
+        }
+        else if (category == 4)
+        {
+            width = 0.10f; panL = 0.0f; panR = 0.20f;
+        }
+        else
+        {
+            width = (v % 2 == 0) ? 1.0f : 0.85f;
+            panL = -0.40f; panR = 0.40f;
+        }
+    }
+    else
+    {
+        // 808/Bass and Melody use their dedicated compressor and saturation
+        // chains, with the guide role's width/pan intent preserved.
+        threshold = juce::jlimit(-28.0f, -6.0f, threshold + compThresholdShift[v]);
+        ratio = compRatioSet[v];
+        attack = compAttackSet[v];
+        release = compReleaseSet[v];
+        drive = (category == 6) ? (5.0f + 0.65f * (float)v) : satDriveSet[v];
+        satMix = (category == 6) ? (0.70f + 0.03f * (float)(v % 6)) : satMixSet[v];
+        input = 0.0f; utility = 0.0f; ceiling = -1.0f;
+        limiterRelease = 300.0f;
+        if (category == 6)
+        {
+            width = 1.0f; panL = 0.0f; panR = 0.0f;
+        }
+        else
+        {
+            width = juce::jlimit(0.20f, 0.75f, 0.30f + 0.04f * (float)(v % 8));
+            const float panAmount = 0.10f + 0.04f * (float)(v % 5);
+            panL = (v % 2 == 0) ? -panAmount : 0.0f;
+            panR = (v % 2 == 0) ? 0.0f : panAmount;
+        }
+    }
+
     for (int band = 0; band < 5; ++band)
         set("eqBandDynamic" + juce::String(band), 0.0f);
 
