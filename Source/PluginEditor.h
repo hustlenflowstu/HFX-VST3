@@ -19,7 +19,17 @@ private:
     void updateEqFromPoint(juce::Point<float> point);
 };
 
-class HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
+
+
+class HFXAutoMixOverlay final : public juce::Component
+{
+public:
+    explicit HFXAutoMixOverlay(HFXAudioProcessor& p) : processor(p) {}
+    void paint(juce::Graphics& g) override;
+private:
+    HFXAudioProcessor& processor;
+};
+\nclass HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit HFXAudioProcessorEditor(HFXAudioProcessor&);
@@ -41,6 +51,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
     HFXSpectrumView spectrumView;
+    HFXAutoMixOverlay autoMixOverlay;
     int activeTab = 0;
     int selectedEqBand = 2;
     int lastPresetMode = -1;

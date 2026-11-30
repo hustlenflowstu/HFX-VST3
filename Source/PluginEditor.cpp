@@ -290,8 +290,52 @@ void HFXSpectrumView::paint(juce::Graphics& g)
     }
 }
 
+
+void HFXAutoMixOverlay::paint(juce::Graphics& g)
+{
+    g.setColour(juce::Colours::black.withAlpha(0.84f));
+    g.fillRect(getLocalBounds());
+    const float panelW = juce::jmin(460.0f, (float)getWidth() - 36.0f);
+    const float panelH = 350.0f;
+    const auto panel = juce::Rectangle<float>((getWidth() - panelW) * 0.5f,
+                                               (getHeight() - panelH) * 0.5f, panelW, panelH);
+    g.setColour(HFXColours::panel); g.fillRoundedRectangle(panel, 18.0f);
+    g.setColour(HFXColours::orange); g.drawRoundedRectangle(panel, 18.0f, 2.0f);
+    const float cx = panel.getCentreX(), cy = panel.getY() + 160.0f, radius = 72.0f;
+    const float progress = juce::jlimit(0.0f, 1.0f, processor.autoMixProgress());
+    g.setColour(HFXColours::grid);
+    g.drawEllipse(cx-radius, cy-radius, radius*2.0f, radius*2.0f, 6.0f);
+    juce::Path arc;
+    arc.addCentredArc(cx, cy, radius+13.0f, radius+13.0f, 0.0f,
+        -juce::MathConstants<float>::halfPi,
+        -juce::MathConstants<float>::halfPi + juce::MathConstants<float>::twoPi*progress, true);
+    g.setColour(HFXColours::orange);
+    g.strokePath(arc, juce::PathStrokeType(5.0f));
+    for (int i=0; i<64; ++i)
+    {
+        const float angle = juce::MathConstants<float>::twoPi*(float)i/64.0f
+                          - juce::MathConstants<float>::halfPi;
+        const int bin = juce::jlimit(1,1800,(int)std::round(std::pow(2.0f,(float)i/63.0f*10.8f)));
+        const float level = juce::jlimit(0.0f,1.0f,processor.spectrumAt(bin));
+        const float bar = 5.0f + level*23.0f;
+        const juce::Point<float> a(cx+std::cos(angle)*(radius+22.0f), cy+std::sin(angle)*(radius+22.0f));
+        const juce::Point<float> b(cx+std::cos(angle)*(radius+22.0f+bar), cy+std::sin(angle)*(radius+22.0f+bar));
+        g.setColour(HFXColours::orange.withAlpha(0.35f+0.65f*level));
+        g.drawLine({a,b}, (i%4==0)?3.0f:1.5f);
+    }
+    g.setColour(HFXColours::white); g.setFont(juce::Font(23.0f,juce::Font::bold));
+    g.drawText("HFX AUTO-MIX",panel.withY(panel.getY()+22.0f).withHeight(30.0f),juce::Justification::centred);
+    g.setColour(HFXColours::muted); g.setFont(11.0f);
+    const juce::String message = progress>0.001f
+        ? "ANALYZING TRACK  /  "+juce::String((int)std::round(progress*100.0f))+"%"
+        : "PLAY YOUR TRACK IN THE DAW";
+    g.drawText(message,panel.withY(panel.getBottom()-55.0f).withHeight(20.0f),juce::Justification::centred);
+    g.setColour(HFXColours::orange);
+    g.drawText("HFX GUIDELINE ANALYSIS",panel.withY(panel.getBottom()-30.0f).withHeight(16.0f),juce::Justification::centred);
+}
+
 HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
-    : AudioProcessorEditor(&p), processor(p), spectrumView(p)
+    : AudioProcessorEditor(&p), processor(p), spectrumView(p), autoMixOverlay(p)
 {
     setLookAndFeel(&laf);
     setSize(1120, 800);
@@ -347,6 +391,8 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         autoMixWaitTicks = 0;
         autoMixAnimationFrame = 0;
         autoMixOverlayActive = true;
+        autoMixOverlay.setVisible(true);
+        autoMixOverlay.toFront(false);
         processor.requestAutoMix();
         status.setText("AUTO-MIX LISTENING — PLAY AUDIO FOR 4 SECONDS", juce::dontSendNotification);
         repaint();
@@ -404,6 +450,10 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         meter->setJustificationType(juce::Justification::centredRight);
     }
     addAndMakeVisible(leftMeterText); addAndMakeVisible(rightMeterText); addAndMakeVisible(rmsText);
+    addAndMakeVisible(autoMixOverlay);
+    autoMixOverlay.setAlwaysOnTop(true);
+    autoMixOverlay.setInterceptsMouseClicks(true, true);
+    autoMixOverlay.setVisible(false);
     rebuildAttachments();
     updateTabVisibility();
     startTimerHz(30);
@@ -1262,6 +1312,7 @@ void HFXAudioProcessorEditor::timerCallback()
     if (autoMixOverlayActive)
     {
         ++autoMixAnimationFrame;
+        autoMixOverlay.repaint();
         if (!processor.autoMixReady())
         {
             const float progress = processor.autoMixProgress();
@@ -1275,14 +1326,8 @@ void HFXAudioProcessorEditor::timerCallback()
     if (processor.autoMixReady())
     {
         autoMixOverlayActive = false;
+        autoMixOverlay.setVisible(false);
         const auto result = processor.takeAutoMixResult();
-        auto set = [this](const char* key, float value)
-        {
-            if (auto* parameter = processor.state().getParameter(key)) parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
-        };
-        set("eqBandGain0", result.eqLow); set("eqBandGain1", result.eqLowMid);
-        set("eqBandGain2", result.eqMid); set("eqBandGain3", result.eqHighMid); set("eqBandGain4", result.eqHigh);
-        set("threshold", result.threshold); set("drive", result.drive); set("width", result.width); set("inputGain", result.inputGain);
         const bool beatMode = trackMode.getSelectedId() == 2;
         int category = 0;
         if (beatMode)
@@ -1315,10 +1360,13 @@ void HFXAudioProcessorEditor::timerCallback()
             }
         if (!foundPresetMatch)
             suggestedPresetId = firstPreset + 10;
+        // Use the normal preset loader so the exact role-specific EQ guide,
+        // filter types, Q values and protected gain settings remain the baseline.
         presetBox.setSelectedId(suggestedPresetId, juce::dontSendNotification);
+        applyPreset(suggestedPresetId);
         const int suggestedNameIndex = juce::jlimit(0, presetNames.size() - 1, suggestedPresetId - 1);
         const juce::String suggestedName = presetNames[suggestedNameIndex];
-        status.setText("ANALYSIS COMPLETE  |  SUGGESTED: " + suggestedName
+        status.setText("GUIDELINE PRESET LOADED: " + suggestedName
             + "  |  RMS " + juce::String(result.rmsDb, 1) + " dBFS  |  CREST " + juce::String(result.crestDb, 1) + " dB",
             juce::dontSendNotification);
     }
@@ -1354,54 +1402,12 @@ void HFXAudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(HFXColours::orange); g.fillRoundedRectangle((float)mx + 2.0f, 483.0f - left * 276.0f, 14.0f, left * 276.0f, 3.0f); g.fillRoundedRectangle((float)mx + 28.0f, 483.0f - right * 276.0f, 14.0f, right * 276.0f, 3.0f);
     g.setColour(HFXColours::muted); g.setFont(10.0f); g.drawText("L", mx, 490, 18, 14, juce::Justification::centred); g.drawText("R", mx + 26, 490, 18, 14, juce::Justification::centred);
 
-    // HFX orange spectrum-loading modal. The radial bars react to the live input spectrum.
-    if (autoMixOverlayActive)
-    {
-        g.setColour(juce::Colours::black.withAlpha(0.78f));
-        g.fillRect(getLocalBounds());
-        const float panelW = 430.0f, panelH = 330.0f;
-        const auto panel = juce::Rectangle<float>((getWidth() - panelW) * 0.5f,
-                                                   (getHeight() - panelH) * 0.5f, panelW, panelH);
-        g.setColour(HFXColours::panel); g.fillRoundedRectangle(panel, 18.0f);
-        g.setColour(HFXColours::orange.withAlpha(0.85f)); g.drawRoundedRectangle(panel, 18.0f, 1.5f);
-        const float cx = panel.getCentreX(), cy = panel.getY() + 145.0f;
-        const float baseRadius = 74.0f;
-        g.setColour(HFXColours::grid);
-        g.drawEllipse(cx - baseRadius, cy - baseRadius, baseRadius * 2.0f, baseRadius * 2.0f, 7.0f);
-        const float progress = juce::jlimit(0.0f, 1.0f, processor.autoMixProgress());
-        juce::Path progressArc;
-        progressArc.addCentredArc(cx, cy, baseRadius + 13.0f, baseRadius + 13.0f, 0.0f,
-                                  -juce::MathConstants<float>::halfPi,
-                                  -juce::MathConstants<float>::halfPi + juce::MathConstants<float>::twoPi * progress,
-                                  true);
-        g.setColour(HFXColours::orange); g.strokePath(progressArc, juce::PathStrokeType(5.0f));
-        for (int i = 0; i < 64; ++i)
-        {
-            const float angle = juce::MathConstants<float>::twoPi * (float)i / 64.0f
-                              - juce::MathConstants<float>::halfPi;
-            const int bin = juce::jlimit(1, 1800, (int)std::round(std::pow(2.0f, (float)i / 63.0f * 10.8f)));
-            const float level = juce::jlimit(0.0f, 1.0f, processor.spectrumAt(bin));
-            const float pulse = 5.0f + level * 23.0f + ((i + autoMixAnimationFrame / 2) % 7 == 0 ? 3.0f : 0.0f);
-            const juce::Point<float> a(cx + std::cos(angle) * (baseRadius + 22.0f),
-                                       cy + std::sin(angle) * (baseRadius + 22.0f));
-            const juce::Point<float> b(cx + std::cos(angle) * (baseRadius + 22.0f + pulse),
-                                       cy + std::sin(angle) * (baseRadius + 22.0f + pulse));
-            g.setColour(HFXColours::orange.withAlpha(0.35f + 0.65f * level));
-            g.drawLine({ a, b }, (i % 4 == 0) ? 3.0f : 1.5f);
-        }
-        g.setColour(HFXColours::white); g.setFont(juce::Font(22.0f, juce::Font::bold));
-        g.drawText("HFX AUTO-MIX", panel.withY(panel.getY() + 20.0f).withHeight(30.0f), juce::Justification::centred);
-        g.setColour(HFXColours::muted); g.setFont(11.0f);
-        const juce::String message = progress > 0.001f
-            ? "ANALYZING INPUT  •  " + juce::String((int)std::round(progress * 100.0f)) + "%"
-            : "PLAY YOUR TRACK TO BEGIN ANALYSIS";
-        g.drawText(message, panel.withY(panel.getBottom() - 54.0f).withHeight(20.0f), juce::Justification::centred);
-        g.setColour(HFXColours::orange); g.drawText("SPECTRUM  /  DYNAMICS  /  STEREO", panel.withY(panel.getBottom() - 30.0f).withHeight(16.0f), juce::Justification::centred);
-    }
+
 }
 
 void HFXAudioProcessorEditor::resized()
 {
+    autoMixOverlay.setBounds(getLocalBounds());
     logo.setBounds(4, 2, 160, 65);
     // Three independent selector boxes: MODE, ROLE/LAYER, and PRESET.
     // Separate bounds fix the old overlapping controls that blocked mode switching.
