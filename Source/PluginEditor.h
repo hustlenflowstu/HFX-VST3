@@ -29,7 +29,8 @@ public:
 private:
     HFXAudioProcessor& processor;
 };
-\nclass HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
+
+class HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit HFXAudioProcessorEditor(HFXAudioProcessor&);
