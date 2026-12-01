@@ -90,7 +90,6 @@ private:
     std::array<Biquad, 2> eqSoloFilters;
     std::array<Biquad, 2> drumDampFilters;
     std::array<Biquad, 2> drumBoomFilters;
-    std::array<Biquad, 2> bassKickSpaceFilters;
     std::atomic<int> eqSoloBand { -1 };
     std::array<std::atomic<float>*, 5> pEqBandFreq {};
     std::array<std::atomic<float>*, 5> pEqBandGain {};

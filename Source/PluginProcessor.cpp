@@ -225,15 +225,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
 void HFXAudioProcessor::prepareToPlay(double sr, int)
 {
     sampleRateHz = sr;
-    // 808 low-end pocket: a gentle 44 Hz bell cut leaves room for the kick's punch.
-    for (auto& filter : bassKickSpaceFilters)
-        filter.setFilter(sr, 44.0f, 1.05f, -2.5f, 3);
     for (auto& channel : eq)
         for (auto& band : channel)
             for (auto& filter : band) filter.reset();
     for (auto& filter : drumDampFilters) filter.reset();
     for (auto& filter : drumBoomFilters) filter.reset();
-    for (auto& filter : bassKickSpaceFilters) filter.reset();
     compEnvelope = { 0.0f, 0.0f };
     limiterGain = { 1.0f, 1.0f };
     lowState = { 0.0f, 0.0f };
@@ -449,14 +445,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 if (right != nullptr)
                     xR = eq[1][(size_t)band][0].process(xR);
             }
-        }
-
-        if (beatMode && currentStemRole == 6)
-        {
-            // 808/Bass only: gently tuck the kick fundamental zone around 44 Hz.
-            // This is complementary static EQ, not a kick-triggered sidechain.
-            xL = bassKickSpaceFilters[0].process(xL);
-            if (right != nullptr) xR = bassKickSpaceFilters[1].process(xR);
         }
 
         if (drumBusActive)

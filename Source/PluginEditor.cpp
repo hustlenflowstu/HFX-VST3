@@ -702,6 +702,12 @@ void HFXAudioProcessorEditor::rebuildAttachments()
 
 void HFXAudioProcessorEditor::applyPreset(int id)
 {
+    // Keep preset compressor variation tables at function entry so every
+    // mode branch can access them consistently on MSVC.
+    static constexpr float hfxCompThresholdShift[10] {
+        0.0f, -2.5f, 2.0f, -4.0f, 1.0f,
+        -1.2f, 3.0f, -3.0f, 1.8f, -0.5f
+    };
     const bool beat = trackMode.getSelectedId() == 2;
     const int safeId = juce::jlimit(1, beat ? 80 : 40, id);
     const int category = (safeId - 1) / 10;
@@ -1088,19 +1094,17 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         1.00f, 0.86f, 1.14f, 0.93f, 1.22f,
         0.80f, 1.08f, 0.90f, 1.17f, 0.97f
     };
-    // Vocal dynamics are deliberately gentle so consonants and front-edge remain clear.
-    // Threshold stays at the requested -10.1 dB; presets differ through ratio/timing.
     const float compRatioSet[10] {
-        2.0f, 2.2f, 2.4f, 1.8f, 2.3f,
-        1.9f, 2.5f, 2.1f, 2.4f, 2.0f
+        2.0f, 2.2f, 1.8f, 2.5f, 2.1f,
+        1.9f, 2.4f, 2.0f, 2.3f, 2.1f
     };
     const float compAttackSet[10] {
-        28.0f, 22.0f, 32.0f, 25.0f, 35.0f,
-        20.0f, 30.0f, 24.0f, 34.0f, 27.0f
+        12.0f, 5.0f, 20.0f, 8.0f, 30.0f,
+        3.0f, 16.0f, 10.0f, 25.0f, 6.0f
     };
     const float compReleaseSet[10] {
-        140.0f, 120.0f, 160.0f, 130.0f, 180.0f,
-        110.0f, 170.0f, 125.0f, 155.0f, 145.0f
+        90.0f, 60.0f, 140.0f, 80.0f, 180.0f,
+        45.0f, 110.0f, 70.0f, 160.0f, 100.0f
     };
     const float satDriveSet[10] {
         2.0f, 1.0f, 3.2f, 1.5f, 4.0f,
@@ -1143,9 +1147,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
     if (!beat)
     {
-        // Vocal: retain the requested 4:1 / fast-to-medium compression,
+        // Vocal: use gentle 1.8:1–2.5:1 compression for a clearer, more forward vocal,
         // moderate saturation, centered image and controlled final level.
-        threshold = -10.1f;
+        threshold = juce::jmax(-30.0f, juce::jmin(-5.0f, threshold + hfxCompThresholdShift[v]));
         ratio = compRatioSet[v];
         attack = compAttackSet[v];
         release = compReleaseSet[v];
@@ -1153,10 +1157,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         satMix = satMixSet[v];
         width = juce::jlimit(0.70f, 1.20f, widthSet[v]);
         panL = panR = 0.0f;
-        input = 11.0f;
+        input = juce::jlimit(3.0f, 11.0f, 8.0f + (float)((v % 4) - 1) * 0.8f);
         ceiling = -1.0f;
         limiterRelease = (v % 2 == 0) ? 250.0f : 350.0f;
-        utility = 6.0f;
+        utility = 3.0f + (float)(v % 4) * 0.7f;
     }
     else if (category <= 5)
     {
@@ -1198,7 +1202,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     {
         // 808/Bass and Melody use their dedicated compressor and saturation
         // chains, with the guide role's width/pan intent preserved.
-        threshold = juce::jlimit(-28.0f, -6.0f, threshold + compThresholdShift[v]);
+        threshold = juce::jmax(-28.0f, juce::jmin(-6.0f, threshold + hfxCompThresholdShift[v]));
         ratio = compRatioSet[v];
         attack = compAttackSet[v];
         release = compReleaseSet[v];
@@ -1235,15 +1239,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     const float lowMidDb[10] { -1.5f, -3.0f, 1.8f, -4.0f, 0.8f, -1.0f, 2.2f, -2.5f, 1.2f, 0.0f };
     const float presenceDb[10] { 0.0f, 1.5f, 3.5f, -1.5f, 2.0f, 4.0f, -2.0f, 0.8f, 2.8f, -0.5f };
     const float airDb[10] { 0.0f, 1.0f, 2.5f, -1.5f, 1.5f, 3.5f, -2.5f, 0.5f, 2.0f, -0.8f };
-    // Threshold offsets are retained for the 808/melody setup branch only.
-    const float compThresholdShift[10] {
-        0.0f, -2.5f, 2.0f, -4.0f, 1.0f,
-        -1.2f, 3.0f, -3.0f, 1.8f, -0.5f
-    };
-    // Final compressor voicings stay gentle across vocal, 808 and melody presets.
-    const float compRatio[10] { 2.0f, 2.2f, 2.4f, 1.8f, 2.3f, 1.9f, 2.5f, 2.1f, 2.4f, 2.0f };
-    const float compAttack[10] { 28.0f, 22.0f, 32.0f, 25.0f, 35.0f, 20.0f, 30.0f, 24.0f, 34.0f, 27.0f };
-    const float compRelease[10] { 140.0f, 120.0f, 160.0f, 130.0f, 180.0f, 110.0f, 170.0f, 125.0f, 155.0f, 145.0f };
+    const float compRatio[10] { 3.0f, 4.0f, 5.0f, 2.5f, 4.5f, 6.0f, 3.5f, 5.5f, 2.8f, 4.2f };
+    const float compAttack[10] { 25.0f, 12.0f, 5.0f, 30.0f, 8.0f, 3.0f, 18.0f, 6.0f, 40.0f, 15.0f };
+    const float compRelease[10] { 150.0f, 90.0f, 60.0f, 180.0f, 75.0f, 45.0f, 120.0f, 55.0f, 220.0f, 100.0f };
     const float satDrive[10] { 1.0f, 2.0f, 3.5f, 0.8f, 2.8f, 4.0f, 1.4f, 3.0f, 1.8f, 2.4f };
     const float satWet[10] { 0.18f, 0.30f, 0.48f, 0.12f, 0.40f, 0.55f, 0.22f, 0.45f, 0.25f, 0.35f };
 
