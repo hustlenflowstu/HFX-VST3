@@ -1,69 +1,79 @@
 HFX — HUSTLE N FLOW EFFECT
-END USER LICENSE TERMS
-Version 1.0.2
+
+END USER LICENSE AGREEMENT (EULA)
+
+Version 1.0.3
 
 IMPORTANT
-Please read these terms before installing or using HFX. By installing or using
-HFX, you agree to these terms. If you do not agree, do not install or use HFX.
+
+Please read these terms before installing or using HFX. By installing or using HFX, you agree to these terms. If you do not agree, do not install or use HFX.
 
 1. LICENSE
-Hustle N Flow / HF Community grants you a personal, non-exclusive,
-non-transferable license to install and use HFX on computers you own or
-control, for music production and audio processing.
+
+Hustle N Flow / HF Community grants you a personal, non-exclusive, non-transferable license to install and use HFX on computers you own or control.
+
+HFX may be used for personal and commercial music production and audio processing.
 
 2. OWNERSHIP
-HFX, including its name, branding, interface, source code and supplied factory
-presets, remains the intellectual property of Hustle N Flow / HF Community,
-unless a separate written agreement states otherwise. This license does not
-transfer ownership to you.
+
+HFX, including its name, branding, interface, source code and factory presets, remains the intellectual property of Hustle N Flow / HF Community.
+
+Purchasing or using HFX does not transfer ownership or intellectual property rights to you.
 
 3. RESTRICTIONS
-You may not:
-- Copy, resell, rent, sublicense, publish or redistribute HFX or its installer.
-- Share paid or private builds with people who have not obtained their own
-  authorized copy.
-- Reverse engineer, decompile or attempt to extract source code, except where
-  applicable law does not allow this restriction.
-- Remove or alter copyright, ownership or product notices.
-- Claim HFX or its presets as your own product.
 
-4. COMPATIBILITY AND INSTALLATION
-This release is for Windows 64-bit systems and the VST3 plug-in format only.
-It is intended for VST3-compatible versions of Ableton Live, FL Studio,
-Cubase, REAPER and Studio One. These are target hosts, not a guarantee that
-every version or configuration has been tested. The user is responsible for
-choosing a valid VST3 installation folder and configuring their DAW to scan it.
-Custom folders may need to be added to the DAW's plug-in scan locations.
+You may not:
+
+Copy, resell, rent, sublicense or redistribute HFX or its installer.
+
+Share your licensed copy with unauthorized users.
+
+Reverse engineer, decompile or attempt to extract its source code, except where prohibited by applicable law.
+
+Remove or alter copyright or ownership notices.
+
+Claim HFX or its factory presets as your own product.
+
+4. COMPATIBILITY
+
+HFX is designed for Windows 64-bit systems and VST3-compatible DAWs.
+
+Supported target DAWs include Ableton Live, FL Studio, Cubase, REAPER and Studio One.
+
+Compatibility with every DAW version or system configuration is not guaranteed.
 
 5. AUDIO RESULTS
-HFX provides audio-processing tools and factory starting-point presets.
-Results depend on the source audio, recording, arrangement, gain staging,
-monitoring environment and user settings. No particular sound, loudness,
-commercial result or fitness for a specific project is guaranteed. Always
-listen, compare with bypass, gain-match and keep backups of important sessions.
 
-6. UPDATES
-Updates, new features, support and future platform formats may be provided
-at the discretion of Hustle N Flow / HF Community. This license does not
-promise free updates, a particular update schedule or support for formats
-other than Windows 64-bit VST3.
+HFX provides audio-processing tools and factory presets. Audio results depend on the source material, recording quality, gain staging and user settings.
+
+No specific sound quality, loudness or commercial result is guaranteed.
+
+Always compare processed audio with bypass and keep backups of your projects.
+
+6. UPDATES AND SUPPORT
+
+Updates, new features and technical support may be provided at the discretion of Hustle N Flow / HF Community.
+
+Free updates, a specific update schedule or future platform compatibility are not guaranteed.
 
 7. DISCLAIMER
+
 HFX is provided "as is" to the maximum extent permitted by applicable law.
-Hustle N Flow / HF Community makes no warranty that the software will be
-uninterrupted, error-free or compatible with every computer, DAW, plug-in
-host or audio project. You are responsible for backing up projects and data.
+
+Hustle N Flow / HF Community does not guarantee that HFX will be uninterrupted, error-free or compatible with every system or audio project.
 
 8. LIMITATION OF LIABILITY
-To the maximum extent permitted by applicable law, Hustle N Flow / HF
-Community will not be liable for indirect, incidental, special or consequential
-losses, including lost projects, lost revenue or interruption of work, arising
-from use of or inability to use HFX.
+
+To the maximum extent permitted by applicable law, Hustle N Flow / HF Community shall not be liable for indirect, incidental or consequential losses arising from the use of or inability to use HFX.
+
+Nothing in this agreement excludes liability or consumer rights that cannot legally be excluded under applicable law.
 
 9. CONTACT
-Product information and contact:
+
+For product information and support:
+
 https://payhip.com/HFCommunity
 
-If any part of these terms is unenforceable, the remaining terms continue to
-apply. These terms describe the HFX software license and do not replace any
-separate purchase terms or written agreement.
+If any provision of this agreement is found unenforceable, the remaining provisions shall remain in effect.
+
+© Hustle N Flow / HF Community. All rights reserved.

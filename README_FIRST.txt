@@ -17,8 +17,8 @@ EASIEST ROUTE TO YOUR HFX INSTALLER
    This downloads JUCE 8.0.6 and compiles the HFX VST3 plugin.
 6. When the build succeeds, double-click BUILD_HFX_INSTALLER.bat.
 7. The Windows installer will be created at:
-   installer_output\HFX_Setup_1.0.2_x64.exe
-8. Run HFX_Setup_1.0.2_x64.exe. Approve the Windows administrator prompt.
+   installer_output\HFX_Setup_1.0.3_x64.exe
+8. Run HFX_Setup_1.0.3_x64.exe. Approve the Windows administrator prompt.
 9. Restart your DAW and rescan VST3 plug-ins. In Ableton Live 11, open Preferences > Plug-Ins, enable VST3 and rescan.
    Find HFX in the VST3 plug-in browser.
 
@@ -88,7 +88,7 @@ HFX UPDATE NOTES - DRUM BUS MIXING WORKFLOW
   parameter IDs were retained for session compatibility.
 
 
-INSTALLER UPDATE — VERSION 1.0.2
+INSTALLER UPDATE — VERSION 1.0.3
 - The installer now displays a destination-folder page. The default is
   C:\Program Files\Common Files\VST3\HFX.vst3.
 - You can choose another folder or create a custom VST3 folder. If you use a
