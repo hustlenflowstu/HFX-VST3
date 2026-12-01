@@ -32,6 +32,6 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
     MsgBox('HFX has been installed to the system VST3 folder.' + #13#10 + #13#10 +
-      'Restart Ableton Live 11, open Preferences > Plug-Ins, and rescan VST3 plug-ins if HFX does not appear.',
+      'Restart your DAW and rescan VST3 plug-ins if HFX does not appear. In Ableton Live 11, use Preferences > Plug-Ins > Rescan.',
       mbInformation, MB_OK);
 end;

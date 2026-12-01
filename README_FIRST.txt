@@ -1,8 +1,8 @@
 HFX — HUSTLE N FLOW EFFECT
-Windows 11 / Ableton Live 11 / VST3
+WINDOWS x64 ONLY / VST3 ONLY
 
 WHAT THIS PACKAGE IS
-This is the HFX JUCE source project plus Windows build and installer scripts.
+This release is limited to Windows 64-bit and the VST3 plugin format. It includes the HFX JUCE source project plus Windows build and installer scripts.
 It does not contain a precompiled VST3 binary or a ready-made Setup.exe yet.
 A Windows MSVC build is required to produce the plugin binary before the
 installer can package it.
@@ -19,8 +19,8 @@ EASIEST ROUTE TO YOUR HFX INSTALLER
 7. The Windows installer will be created at:
    installer_output\HFX_Setup_1.0.0_x64.exe
 8. Run HFX_Setup_1.0.0_x64.exe. Approve the Windows administrator prompt.
-9. Restart Ableton Live 11. Open Preferences > Plug-Ins, enable VST3 and rescan.
-   Find HFX under Plug-ins > VST3.
+9. Restart your DAW and rescan VST3 plug-ins. In Ableton Live 11, open Preferences > Plug-Ins, enable VST3 and rescan.
+   Find HFX in the VST3 plug-in browser.
 
 INTERNET IS REQUIRED for the first build because CMake downloads JUCE 8.0.6.
 
@@ -45,6 +45,13 @@ Metering is dBFS peak/RMS, not BS.1770 LUFS. The output limiter is not an
 oversampled true-peak lookahead limiter. The EQ is not a full dynamic multi-band
 EQ. Always compare processed and bypassed audio, gain-match, and keep backups.
 
+
+INITIAL WINDOWS DAW TARGETS
+The first release is intended for Windows versions of Ableton Live, FL Studio,
+Cubase, REAPER and Studio One that support VST3. These are target hosts, not
+verified compatibility claims; test HFX in each DAW before public release.
+This package does not build AU, AAX, macOS or Linux versions, and does not
+include a standalone application.
 
 GITHUB BUILD OPTION
 See GET_HFX_SETUP_EXE.txt for a click-by-click route to build the Windows installer

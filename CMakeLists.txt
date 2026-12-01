@@ -17,7 +17,7 @@ juce_add_plugin(HFX
     BUNDLE_ID com.hustlenflow.hfx
     PLUGIN_MANUFACTURER_CODE HnFl
     PLUGIN_CODE HFX1
-    FORMATS VST3 Standalone
+    FORMATS VST3
     PRODUCT_NAME "HFX"
     DESCRIPTION "Hustle N Flow Effect"
     IS_SYNTH FALSE
