@@ -98,3 +98,8 @@ INSTALLER UPDATE — VERSION 1.0.3
 - The final message is concise: HFX has been installed to the system VST3
   folder. Restart your DAW and rescan VST3 plug-ins. For a custom location,
   the message displays the selected folder and reminds the user to scan it.
+
+
+HFX INSTALLER BRANDING
+The Windows installer uses the HFX black/charcoal and orange visual theme.
+The installation wizard includes HFX-branded artwork. Users can still choose the installation folder.

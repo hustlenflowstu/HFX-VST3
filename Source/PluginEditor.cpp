@@ -347,8 +347,14 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     trackMode.addItem("MAIN VOCAL", 1);
     trackMode.addItem("BEAT", 2);
+    if (auto* modeValue = processor.state().getRawParameterValue("trackMode"))
+        trackMode.setSelectedId((int) std::round(modeValue->load()) + 1, juce::dontSendNotification);
+    else
+        trackMode.setSelectedId(1, juce::dontSendNotification);
     addAndMakeVisible(trackMode);
-    modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.state(), "trackMode", trackMode);
+    // Track mode is updated explicitly in the callback below. This avoids
+    // the APVTS ComboBoxAttachment fighting the role/preset refresh sequence.
+    modeAttachment.reset();
 
     addAndMakeVisible(stemRole);
     stemRole.onChange = [this]
@@ -368,7 +374,13 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     };
     trackMode.onChange = [this]
     {
+        // Save the outgoing mode/role before changing the processor parameter.
         saveCurrentRoleState();
+
+        const int selectedMode = (trackMode.getSelectedId() == 2) ? 1 : 0;
+        if (auto* modeParam = processor.state().getParameter("trackMode"))
+            modeParam->setValueNotifyingHost(modeParam->convertTo0to1((float) selectedMode));
+
         refreshRoleChoices();
         activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
@@ -377,6 +389,12 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         resized();
         repaint();
     };
+    // Keep the selector and the saved processor parameter synchronized.
+    if (auto* modeParam = processor.state().getParameter("trackMode"))
+    {
+        const int initialMode = (trackMode.getSelectedId() == 2) ? 1 : 0;
+        modeParam->setValueNotifyingHost(modeParam->convertTo0to1((float) initialMode));
+    }
     refreshRoleChoices();
     activeRoleStateKey = getCurrentRoleStateKey();
     refreshPresetChoices();
