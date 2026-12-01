@@ -1,3 +1,56 @@
+HFX 1.0.1 CHANGE NOTES
+======================
+
+VOCAL DYNAMICS
+- Vocal presets now use gentle 1.8:1 to 2.5:1 compression ratios.
+- Slower attacks (20-35 ms) preserve consonant/transient detail.
+- Releases are varied from 110-180 ms for natural recovery.
+- Vocal threshold remains -10.1 dB.
+- Vocal limiter input remains +11.0 dB, ceiling -1.0 dB, Utility +6.0 dB.
+
+KICK / 808 SPACE
+- Added a subtle 44 Hz, -2.5 dB bell cut to the 808/Bass processing path.
+- This creates a small low-end pocket for the kick's fundamental.
+- This is static complementary EQ, NOT a kick-triggered sidechain. The plugin
+  currently has no inter-instance kick detector or external sidechain bus.
+
+PRESETS
+- Retained repeatable preset-specific EQ and tone variations.
+- Updated compressor settings so vocal presets are less aggressively clamped.
+- Preset names still guide their tonal character (Clean, Bright, Warm, Punch, Tight).
+
+INSTALLER / PLATFORM
+- Windows 64-bit VST3 only.
+- Installer version 1.0.1 with a modern Inno Setup wizard and documentation.
+- Target VST3 hosts: Ableton Live, FL Studio, Cubase, REAPER and Studio One.
+- These are intended hosts; test with your exact DAW version before relying on it.
+- No VST2, AU, AAX, macOS, Linux or Standalone build.
+
+
+
+HFX RELEASE TARGET
+------------------
+This release is for Windows 64-bit and VST3 hosts only. It does not include
+VST2, AU, AAX, macOS, or a Standalone application.
+
+Initial host targets (VST3):
+- Ableton Live 11/12
+- FL Studio
+- Steinberg Cubase
+- REAPER
+- PreSonus Studio One
+
+These are target hosts, not a claim that every version has been independently
+certified. Test the plug-in in your exact DAW version before production use.
+
+INSTALLER
+---------
+The Windows installer places HFX.vst3 in:
+C:\Program Files\Common Files\VST3\HFX.vst3
+
+Close your DAW before installation. After setup, restart the DAW and rescan
+VST3 plug-ins. In Ableton Live, use Preferences > Plug-Ins > Rescan.
+
 HFX — HUSTLE N FLOW EFFECT
 WINDOWS x64 ONLY / VST3 ONLY
 

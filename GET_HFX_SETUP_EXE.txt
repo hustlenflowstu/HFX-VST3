@@ -1,7 +1,7 @@
 HFX — GET YOUR WINDOWS INSTALLER (NO MANUAL CODING)
 
 This project builds the Windows x64 VST3 plugin only and packages it as
-HFX_Setup_1.0.0_x64.exe on a Windows GitHub runner. It does not build AU, AAX,
+HFX_Setup_1.0.1_Windows_x64.exe on a Windows GitHub runner. It does not build AU, AAX,
 macOS, Linux or a standalone application. The EXE is not included yet because this environment cannot
 run the Windows MSVC compiler or verify the plugin inside Ableton.
 
@@ -20,7 +20,7 @@ BUILD THE INSTALLER
 3. Click Run workflow > Run workflow.
 4. Wait for the run to finish with a green check. The first build may take several minutes.
 5. Open the completed run and scroll to Artifacts.
-6. Download HFX-Setup-Windows-x64. It contains HFX_Setup_1.0.0_x64.exe.
+6. Download HFX-Setup-Windows-x64. It contains HFX_Setup_1.0.1_Windows_x64.exe.
 7. Run the EXE on your Windows PC and approve the Windows installer prompt.
 8. Restart your DAW and rescan VST3 plug-ins. In Ableton Live 11, open Preferences > Plug-Ins and rescan VST3.
 
