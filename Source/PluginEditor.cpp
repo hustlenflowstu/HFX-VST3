@@ -359,6 +359,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(stemRole);
     stemRole.onChange = [this]
     {
+        isHandlingTopDropdownChange = true;
         saveCurrentRoleState();
         const int selectedRole = stemRole.getSelectedId();
         processor.setSelectedUiRole(trackMode.getSelectedId() == 2, selectedRole);
@@ -371,9 +372,11 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         updateTabVisibility();
         resized();
         repaint();
+        isHandlingTopDropdownChange = false;
     };
     trackMode.onChange = [this]
     {
+        isHandlingTopDropdownChange = true;
         // Save the outgoing mode/role before changing the processor parameter.
         saveCurrentRoleState();
 
@@ -388,6 +391,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         updateTabVisibility();
         resized();
         repaint();
+        isHandlingTopDropdownChange = false;
     };
     // Keep the selector and the saved processor parameter synchronized.
     if (auto* modeParam = processor.state().getParameter("trackMode"))
@@ -403,6 +407,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     presetBox.onChange = [this]
     {
+        isHandlingTopDropdownChange = true;
         if (presetBox.getSelectedId() > 0 && presetBox.getSelectedId() < 1000)
         {
             applyPreset(presetBox.getSelectedId());
@@ -410,6 +415,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
             resized();
             repaint();
         }
+        isHandlingTopDropdownChange = false;
     };
     addAndMakeVisible(presetBox);
 
@@ -699,8 +705,8 @@ void HFXAudioProcessorEditor::selectTab(int index)
 
 void HFXAudioProcessorEditor::rebuildAttachments()
 {
-    // Keep our listener after the APVTS attachments so the processor parameter
-    // has received the new value before the CUSTOM snapshot is stored.
+    // Attachments are rebuilt when tabs change; register our listener only
+    // after the APVTS attachments to avoid treating programmatic updates as edits.
     for (auto& knob : knobs) knob.removeListener(this);
     for (auto& attachment : attachments) attachment.reset();
     for (int i = 0; i < 10; ++i)
@@ -727,6 +733,10 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
+        // CUSTOM is driven only by a real slider value change. ComboBox
+        // selection and tab clicks never touch this callback. JUCE's
+        // AudioProcessorValueTreeState attachment updates the slider silently
+        // when a factory preset or restored state is loaded.
         if (activeTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };
@@ -734,26 +744,25 @@ void HFXAudioProcessorEditor::rebuildAttachments()
         }
     }
 
-    // Register after creating the current tab's APVTS SliderAttachments.
-    // This covers every control tab, not only Drum Bus.
     for (auto& knob : knobs)
         knob.addListener(this);
 }
 
 void HFXAudioProcessorEditor::sliderValueChanged(juce::Slider* slider)
 {
-    if (slider == nullptr || isApplyingPreset || isUpdatingControls || activeRoleStateKey < 0)
+    if (slider == nullptr || isApplyingPreset || isUpdatingControls
+        || isHandlingTopDropdownChange || activeRoleStateKey < 0)
         return;
 
-    bool belongsToEditor = false;
+    bool isActiveKnob = false;
     for (auto& knob : knobs)
         if (&knob == slider && knob.isVisible())
         {
-            belongsToEditor = true;
+            isActiveKnob = true;
             break;
         }
 
-    if (!belongsToEditor)
+    if (!isActiveKnob)
         return;
 
     presetBox.setSelectedId(1000, juce::dontSendNotification);

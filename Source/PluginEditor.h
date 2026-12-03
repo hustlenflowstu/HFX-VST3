@@ -62,6 +62,7 @@ private:
     bool autoMixOverlayActive = false;
     bool isApplyingPreset = false;
     bool isUpdatingControls = false;
+    bool isHandlingTopDropdownChange = false;
 
     const std::array<std::array<const char*, 4>, 7> ids {{
         {{ "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0" }},
