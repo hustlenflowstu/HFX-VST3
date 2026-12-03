@@ -30,7 +30,7 @@ private:
     HFXAudioProcessor& processor;
 };
 
-class HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer, private juce::Slider::Listener
 {
 public:
     explicit HFXAudioProcessorEditor(HFXAudioProcessor&);
@@ -85,6 +85,7 @@ private:
     void selectTab(int);
     void rebuildAttachments();
     void timerCallback() override;
+    void sliderValueChanged(juce::Slider* slider) override;
     void applyPreset(int);
     int getCurrentRoleStateKey() const noexcept;
     void saveCurrentRoleState();

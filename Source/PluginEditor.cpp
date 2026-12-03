@@ -699,6 +699,9 @@ void HFXAudioProcessorEditor::selectTab(int index)
 
 void HFXAudioProcessorEditor::rebuildAttachments()
 {
+    // Keep our listener after the APVTS attachments so the processor parameter
+    // has received the new value before the CUSTOM snapshot is stored.
+    for (auto& knob : knobs) knob.removeListener(this);
     for (auto& attachment : attachments) attachment.reset();
     for (int i = 0; i < 10; ++i)
     {
@@ -724,24 +727,37 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        // CUSTOM is driven only by a real slider value change. ComboBox
-        // selection and tab clicks never touch this callback. JUCE's
-        // AudioProcessorValueTreeState attachment updates the slider silently
-        // when a factory preset or restored state is loaded.
-        knobs[(size_t)i].onValueChange = [this]
-        {
-            if (isApplyingPreset || isUpdatingControls || activeRoleStateKey < 0)
-                return;
-
-            presetBox.setSelectedId(1000, juce::dontSendNotification);
-            saveCurrentRoleState();
-        };
         if (activeTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };
             knobs[(size_t)i].valueFromTextFunction = [](const juce::String& text) { return text.getDoubleValue() / 100.0; };
         }
     }
+
+    // Register after creating the current tab's APVTS SliderAttachments.
+    // This covers every control tab, not only Drum Bus.
+    for (auto& knob : knobs)
+        knob.addListener(this);
+}
+
+void HFXAudioProcessorEditor::sliderValueChanged(juce::Slider* slider)
+{
+    if (slider == nullptr || isApplyingPreset || isUpdatingControls || activeRoleStateKey < 0)
+        return;
+
+    bool belongsToEditor = false;
+    for (auto& knob : knobs)
+        if (&knob == slider && knob.isVisible())
+        {
+            belongsToEditor = true;
+            break;
+        }
+
+    if (!belongsToEditor)
+        return;
+
+    presetBox.setSelectedId(1000, juce::dontSendNotification);
+    saveCurrentRoleState();
 }
 
 void HFXAudioProcessorEditor::applyPreset(int id)
