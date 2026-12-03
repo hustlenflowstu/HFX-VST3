@@ -345,7 +345,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(logo);
     logo.setVisible(false); // logo is rendered with the multi-pass glow in paint()
 
-    trackMode.addItem("MAIN VOCAL", 1);
+    trackMode.addItem("VOCAL", 1);
     trackMode.addItem("BEAT", 2);
     if (auto* modeValue = processor.state().getRawParameterValue("trackMode"))
         trackMode.setSelectedId((int) std::round(modeValue->load()) + 1, juce::dontSendNotification);
@@ -408,7 +408,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     presetBox.onChange = [this]
     {
         isHandlingTopDropdownChange = true;
-        if (presetBox.getSelectedId() > 0 && presetBox.getSelectedId() < 1000)
+        if (presetBox.getSelectedId() > 0)
         {
             applyPreset(presetBox.getSelectedId());
             updateTabVisibility();
@@ -513,8 +513,10 @@ void HFXAudioProcessorEditor::saveCurrentRoleState()
 {
     if (activeRoleStateKey >= 0)
     {
-        const bool isCustom = presetBox.getText().equalsIgnoreCase("CUSTOM");
-        processor.storeRoleSnapshot(activeRoleStateKey, isCustom ? 0 : presetBox.getSelectedId());
+        // Keep the selected factory preset name while saving any user tweaks
+        // in the role snapshot. A separate Save As User Preset feature can be
+        // added later without changing the factory preset list.
+        processor.storeRoleSnapshot(activeRoleStateKey, presetBox.getSelectedId());
     }
 }
 
@@ -529,7 +531,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
         if (savedPreset > 0)
             presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
         else
-            presetBox.setSelectedId(1000, juce::dontSendNotification);
+            presetBox.setSelectedId(1, juce::dontSendNotification);
     }
     else
     {
@@ -614,11 +616,12 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         for (int i = 0; i < choices.size(); ++i) presetBox.addItem(choices[i], i + 1);
         presetBox.setText("VOCAL MIX PRESETS", juce::dontSendNotification);
     }
-    presetBox.addItem("CUSTOM", 1000);
+    // Only factory presets appear in this menu. Tweaks retain the selected
+    // factory preset label and are stored in the current role snapshot.
     presetBox.onChange = [this]
     {
         const int selected = presetBox.getSelectedId();
-        if (selected > 0 && selected < 1000)
+        if (selected > 0)
             applyPreset(selected);
     };
 }
@@ -733,10 +736,9 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        // CUSTOM is driven only by a real slider value change. ComboBox
-        // selection and tab clicks never touch this callback. JUCE's
-        // AudioProcessorValueTreeState attachment updates the slider silently
-        // when a factory preset or restored state is loaded.
+        // Slider changes are tracked by the editor listener below. JUCE's
+        // APVTS attachment updates sliders silently when presets or saved
+        // role snapshots are loaded.
         if (activeTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };
@@ -765,7 +767,7 @@ void HFXAudioProcessorEditor::sliderValueChanged(juce::Slider* slider)
     if (!isActiveKnob)
         return;
 
-    presetBox.setSelectedId(1000, juce::dontSendNotification);
+    // Keep the factory preset name selected while persisting the tweaked values.
     saveCurrentRoleState();
 }
 
