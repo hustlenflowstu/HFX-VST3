@@ -722,12 +722,21 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        knobs[(size_t)i].onValueChange = [this]
+        // A tab switch or SliderAttachment rebuild can update a slider's
+        // displayed value. Only an actual user drag should mark the role CUSTOM.
+        knobs[(size_t)i].onDragStart = [this]
         {
             if (isApplyingPreset || activeRoleStateKey < 0)
                 return;
             presetBox.setSelectedId(1000, juce::dontSendNotification);
             roleStateDirty = true;
+        };
+        knobs[(size_t)i].onDragEnd = [this]
+        {
+            if (isApplyingPreset || activeRoleStateKey < 0)
+                return;
+            saveCurrentRoleState();
+            roleStateDirty = false;
         };
         if (activeTab == 3)
         {
@@ -1362,6 +1371,15 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ceiling = -1.0f;
     }
 
+    // 808/Bass EQ Band 3 follows the supplied guide for every 808 preset:
+    // Frequency 61 Hz, Gain +9.6 dB, Q 0.64, Dynamic 6.0 dB.
+    if (beat && category == 6)
+    {
+        freq[2] = 61.0f;
+        gain[2] = 9.6f;
+        q[2] = 0.64f;
+    }
+
     // Final role-specific stereo image. These values intentionally override
     // generic preset variation so each layer keeps its requested placement.
     if (!beat)
@@ -1387,11 +1405,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         else { panL = -0.30f; panR = 0.30f; }
     }
 
-    // 808/Bass: dynamic reduction on EQ Band 3 (index 2), 4.5 dB,
-    // to help create room for the kick when low-end energy builds up.
-    if (beat && category == 6)
-        set("eqBandDynamic2", 4.5f);
-
     for (int band = 0; band < 5; ++band)
     {
         set("eqBandFreq" + juce::String(band), freq[band]);
@@ -1400,6 +1413,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         set("eqBandType" + juce::String(band), (float)type[band]);
         set("eqBandDynamic" + juce::String(band), 0.0f);
     }
+
+    // Set after the band reset loop so the guide value is not overwritten.
+    if (beat && category == 6)
+        set("eqBandDynamic2", 6.0f);
 
     set("threshold", threshold); set("ratio", ratio);
     set("attack", attack); set("release", release);
