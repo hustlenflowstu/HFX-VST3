@@ -1,0 +1,29 @@
+HFX VST3 - VERSION 1.0.4 FIXES
+
+1. PRESET RECALL / TRACK LOCK
+- Save the active role's parameter snapshot and selected preset when the editor closes.
+- Restore the saved parameter snapshot first, then restore the preset selector without triggering preset re-application.
+- This preserves the last selected preset per track role across plugin close/reopen, provided the DAW saves the plugin state.
+
+2. 808 / BASS EQ
+- Added preset-specific dynamic processing to EQ Band 3 (the 61 Hz band in the 808/Bass guide).
+- Dynamic amount varies by preset from 3.0 dB to 6.0 dB to help create transient space for the kick.
+
+3. 808 / BASS SATURATOR
+- Drive now varies from 4.0 dB to 6.0 dB across the ten 808/Bass presets.
+- Saturation mix is reduced and varies by preset to keep the bass harmonics controlled rather than excessively distorted.
+
+4. MELODY TABS
+- All three melody roles now show only EQ, Compressor, Saturator, and Pan & Width.
+- Limiter and Utility tabs are hidden for Main Melody, Melody Layer 2, and Melody Layer 3.
+
+5. FIXED STEREO TARGETS
+- Main Vocal: Pan L 0%, Pan R 0%, Width 100%.
+- Vocal Layer 2: Pan L -20%, Pan R +20%, Width 80%.
+- Main Melody: Pan L 0%, Pan R 0%, Width 100%.
+- Melody 2: Pan L -20%, Pan R +20%, Width 100%.
+- Melody 3: Pan L -30%, Pan R +30%, Width 100%.
+- These role targets are applied after preset voicing so individual preset variations cannot change them.
+
+BUILD NOTE
+- Source changes are included. A local compile could not be completed in this environment because CMake's JUCE 8.0.6 FetchContent download did not complete. Build with the included Windows build script or the GitHub Actions workflow to validate the final VST3 binary.

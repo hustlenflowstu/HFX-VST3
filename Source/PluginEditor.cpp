@@ -488,6 +488,9 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
 HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
 {
+    // Commit the currently selected preset and its parameter state before the
+    // host serializes the processor state on editor close.
+    saveCurrentRoleState();
     stopTimer();
     for (auto& slider : knobs) slider.setLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
@@ -512,18 +515,14 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 {
     if (activeRoleStateKey < 0)
         return;
-    if (processor.restoreRoleSnapshot(activeRoleStateKey))
-    {
-        const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
-        if (savedPreset > 0)
-            presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
-    }
-    else
-    {
-        const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
-        if (savedPreset > 0)
-            presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
-    }
+
+    // Restore parameters first, then the saved preset selector. Do not fire
+    // onChange here: opening the plugin must never apply a different preset.
+    processor.restoreRoleSnapshot(activeRoleStateKey);
+    const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
+    if (savedPreset > 0)
+        presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
+
     rebuildAttachments();
     updateTabVisibility();
 }
@@ -613,7 +612,7 @@ void HFXAudioProcessorEditor::updateTabVisibility()
 {
     const bool drumOnly = drumBusEligible();
     const bool bassMelodyOnly = trackMode.getSelectedId() == 2
-        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() == 8);
+        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() >= 8);
     for (int i = 0; i < panelModeCount; ++i)
     {
         const bool visible = drumOnly ? (i == 0 || i == 3 || i == 6)
@@ -653,7 +652,7 @@ void HFXAudioProcessorEditor::selectTab(int index)
 {
     const bool drumOnly = drumBusEligible();
     const bool bassMelodyOnly = trackMode.getSelectedId() == 2
-        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() == 8);
+        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() >= 8);
     const int maxTab = drumOnly ? 6 : (bassMelodyOnly ? 3 : 5);
     activeTab = juce::jlimit(0, maxTab, index);
     if (drumOnly && activeTab != 0 && activeTab != 3 && activeTab != 6)
@@ -920,8 +919,12 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ratio = (variation % 3 == 0) ? 3.0f : (variation % 3 == 1 ? 4.0f : 5.0f);
         attack = (variation % 2 == 0) ? 6.0f : 18.0f;
         release = (variation % 3 == 0) ? 70.0f : (variation % 3 == 1 ? 110.0f : 160.0f);
-        drive = 1.5f + 0.65f * (float)variation;
-        satMix = (variation % 2 == 0) ? 0.50f : 0.75f;
+        drive = 4.0f + (2.0f * (float)variation / 9.0f);
+        const float bassSatMix[10] {
+            0.32f, 0.36f, 0.40f, 0.34f, 0.44f,
+            0.38f, 0.42f, 0.35f, 0.46f, 0.40f
+        };
+        satMix = bassSatMix[variation];
     }
     else // MELODY
     {
@@ -1244,6 +1247,13 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     for (int band = 0; band < 5; ++band)
         set("eqBandDynamic" + juce::String(band), 0.0f);
 
+    // 808/Bass: third EQ band dynamically ducks by a preset-specific amount
+    // (3.0–6.0 dB) to create transient room for the kick.
+    const float bassBand3Dynamic[10] {
+        3.0f, 3.3f, 3.7f, 4.0f, 4.3f,
+        4.7f, 5.0f, 5.3f, 5.7f, 6.0f
+    };
+
     // AUDIBLE PRESET CHARACTER ENGINE
     // The guide EQ above is the role-specific reference. This final stage
     // applies a stronger, repeatable sound profile AFTER the guide is loaded,
@@ -1342,6 +1352,28 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ceiling = -1.0f;
     }
 
+    // Fixed stereo placement requested for the vocal and melody roles.
+    // Apply this last so generic preset voicing cannot change the targets.
+    if (!beat)
+    {
+        if (stemRole.getSelectedId() == 1) // Main Vocal
+        {
+            width = 1.0f; panL = 0.0f; panR = 0.0f;
+        }
+        else // Vocal Layer 2
+        {
+            width = 0.80f; panL = -0.20f; panR = 0.20f;
+        }
+    }
+    else if (category >= 7) // Melody layers
+    {
+        const int melodyRole = stemRole.getSelectedId();
+        width = 1.0f;
+        if (melodyRole == 8)       { panL = 0.0f;   panR = 0.0f; }
+        else if (melodyRole == 9)  { panL = -0.20f; panR = 0.20f; }
+        else                       { panL = -0.30f; panR = 0.30f; }
+    }
+
     for (int band = 0; band < 5; ++band)
     {
         set("eqBandFreq" + juce::String(band), freq[band]);
@@ -1350,6 +1382,8 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         set("eqBandType" + juce::String(band), (float)type[band]);
         set("eqBandDynamic" + juce::String(band), 0.0f);
     }
+    if (beat && category == 6)
+        set("eqBandDynamic2", bassBand3Dynamic[variation]);
 
     set("threshold", threshold); set("ratio", ratio);
     set("attack", attack); set("release", release);
