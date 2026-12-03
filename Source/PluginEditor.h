@@ -30,7 +30,7 @@ private:
     HFXAudioProcessor& processor;
 };
 
-class HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer, private juce::Slider::Listener
+class HFXAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit HFXAudioProcessorEditor(HFXAudioProcessor&);
@@ -61,8 +61,7 @@ private:
     int autoMixAnimationFrame = 0;
     bool autoMixOverlayActive = false;
     bool isApplyingPreset = false;
-    bool isUpdatingControls = false;
-    bool isHandlingTopDropdownChange = false;
+    bool roleStateDirty = false;
 
     const std::array<std::array<const char*, 4>, 7> ids {{
         {{ "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0" }},
@@ -86,7 +85,6 @@ private:
     void selectTab(int);
     void rebuildAttachments();
     void timerCallback() override;
-    void sliderValueChanged(juce::Slider* slider) override;
     void applyPreset(int);
     int getCurrentRoleStateKey() const noexcept;
     void saveCurrentRoleState();

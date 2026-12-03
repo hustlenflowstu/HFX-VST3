@@ -345,7 +345,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(logo);
     logo.setVisible(false); // logo is rendered with the multi-pass glow in paint()
 
-    trackMode.addItem("VOCAL", 1);
+    trackMode.addItem("MAIN VOCAL", 1);
     trackMode.addItem("BEAT", 2);
     if (auto* modeValue = processor.state().getRawParameterValue("trackMode"))
         trackMode.setSelectedId((int) std::round(modeValue->load()) + 1, juce::dontSendNotification);
@@ -359,7 +359,6 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(stemRole);
     stemRole.onChange = [this]
     {
-        isHandlingTopDropdownChange = true;
         saveCurrentRoleState();
         const int selectedRole = stemRole.getSelectedId();
         processor.setSelectedUiRole(trackMode.getSelectedId() == 2, selectedRole);
@@ -372,11 +371,9 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         updateTabVisibility();
         resized();
         repaint();
-        isHandlingTopDropdownChange = false;
     };
     trackMode.onChange = [this]
     {
-        isHandlingTopDropdownChange = true;
         // Save the outgoing mode/role before changing the processor parameter.
         saveCurrentRoleState();
 
@@ -391,7 +388,6 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         updateTabVisibility();
         resized();
         repaint();
-        isHandlingTopDropdownChange = false;
     };
     // Keep the selector and the saved processor parameter synchronized.
     if (auto* modeParam = processor.state().getParameter("trackMode"))
@@ -407,15 +403,13 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     presetBox.onChange = [this]
     {
-        isHandlingTopDropdownChange = true;
-        if (presetBox.getSelectedId() > 0)
+        if (presetBox.getSelectedId() > 0 && presetBox.getSelectedId() < 1000)
         {
             applyPreset(presetBox.getSelectedId());
             updateTabVisibility();
             resized();
             repaint();
         }
-        isHandlingTopDropdownChange = false;
     };
     addAndMakeVisible(presetBox);
 
@@ -513,10 +507,8 @@ void HFXAudioProcessorEditor::saveCurrentRoleState()
 {
     if (activeRoleStateKey >= 0)
     {
-        // Keep the selected factory preset name while saving any user tweaks
-        // in the role snapshot. A separate Save As User Preset feature can be
-        // added later without changing the factory preset list.
-        processor.storeRoleSnapshot(activeRoleStateKey, presetBox.getSelectedId());
+        const bool isCustom = presetBox.getText().equalsIgnoreCase("CUSTOM");
+        processor.storeRoleSnapshot(activeRoleStateKey, isCustom ? 0 : presetBox.getSelectedId());
     }
 }
 
@@ -524,14 +516,13 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 {
     if (activeRoleStateKey < 0)
         return;
-    isUpdatingControls = true;
     if (processor.restoreRoleSnapshot(activeRoleStateKey))
     {
         const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
         if (savedPreset > 0)
             presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
         else
-            presetBox.setSelectedId(1, juce::dontSendNotification);
+            presetBox.setSelectedId(1000, juce::dontSendNotification);
     }
     else
     {
@@ -541,7 +532,6 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     }
     rebuildAttachments();
     updateTabVisibility();
-    isUpdatingControls = false;
 }
 
 void HFXAudioProcessorEditor::refreshRoleChoices()
@@ -616,12 +606,11 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         for (int i = 0; i < choices.size(); ++i) presetBox.addItem(choices[i], i + 1);
         presetBox.setText("VOCAL MIX PRESETS", juce::dontSendNotification);
     }
-    // Only factory presets appear in this menu. Tweaks retain the selected
-    // factory preset label and are stored in the current role snapshot.
+    presetBox.addItem("CUSTOM", 1000);
     presetBox.onChange = [this]
     {
         const int selected = presetBox.getSelectedId();
-        if (selected > 0)
+        if (selected > 0 && selected < 1000)
             applyPreset(selected);
     };
 }
@@ -708,9 +697,6 @@ void HFXAudioProcessorEditor::selectTab(int index)
 
 void HFXAudioProcessorEditor::rebuildAttachments()
 {
-    // Attachments are rebuilt when tabs change; register our listener only
-    // after the APVTS attachments to avoid treating programmatic updates as edits.
-    for (auto& knob : knobs) knob.removeListener(this);
     for (auto& attachment : attachments) attachment.reset();
     for (int i = 0; i < 10; ++i)
     {
@@ -736,39 +722,19 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        // Slider changes are tracked by the editor listener below. JUCE's
-        // APVTS attachment updates sliders silently when presets or saved
-        // role snapshots are loaded.
+        knobs[(size_t)i].onValueChange = [this]
+        {
+            if (isApplyingPreset || activeRoleStateKey < 0)
+                return;
+            presetBox.setSelectedId(1000, juce::dontSendNotification);
+            roleStateDirty = true;
+        };
         if (activeTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };
             knobs[(size_t)i].valueFromTextFunction = [](const juce::String& text) { return text.getDoubleValue() / 100.0; };
         }
     }
-
-    for (auto& knob : knobs)
-        knob.addListener(this);
-}
-
-void HFXAudioProcessorEditor::sliderValueChanged(juce::Slider* slider)
-{
-    if (slider == nullptr || isApplyingPreset || isUpdatingControls
-        || isHandlingTopDropdownChange || activeRoleStateKey < 0)
-        return;
-
-    bool isActiveKnob = false;
-    for (auto& knob : knobs)
-        if (&knob == slider && knob.isVisible())
-        {
-            isActiveKnob = true;
-            break;
-        }
-
-    if (!isActiveKnob)
-        return;
-
-    // Keep the factory preset name selected while persisting the tweaked values.
-    saveCurrentRoleState();
 }
 
 void HFXAudioProcessorEditor::applyPreset(int id)
@@ -1396,29 +1362,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ceiling = -1.0f;
     }
 
-    // 808/Bass EQ Band 3 follows the supplied guide as its common reference.
-    // Dynamic stays fixed at 6.0 dB for every 808 preset, while Frequency,
-    // Gain and Q use curated per-preset values so each preset has a distinct
-    // Band 3 shape. Preset 1 (variation 0) is the exact guide anchor.
-    if (beat && category == 6)
-    {
-        static constexpr float bassBand3Frequency[10] {
-            61.0f, 56.0f, 66.0f, 58.0f, 69.0f,
-            53.0f, 64.0f, 59.0f, 67.0f, 55.0f
-        };
-        static constexpr float bassBand3Gain[10] {
-            9.6f, 8.4f, 10.8f, 7.8f, 11.2f,
-            8.9f, 10.2f, 7.2f, 9.9f, 8.1f
-        };
-        static constexpr float bassBand3Q[10] {
-            0.64f, 0.52f, 0.78f, 0.58f, 0.86f,
-            0.70f, 0.74f, 0.48f, 0.82f, 0.60f
-        };
-        freq[2] = bassBand3Frequency[v];
-        gain[2] = bassBand3Gain[v];
-        q[2] = bassBand3Q[v];
-    }
-
     // Final role-specific stereo image. These values intentionally override
     // generic preset variation so each layer keeps its requested placement.
     if (!beat)
@@ -1444,6 +1387,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         else { panL = -0.30f; panR = 0.30f; }
     }
 
+    // 808/Bass: dynamic reduction on EQ Band 3 (index 2), 4.5 dB,
+    // to help create room for the kick when low-end energy builds up.
+    if (beat && category == 6)
+        set("eqBandDynamic2", 4.5f);
+
     for (int band = 0; band < 5; ++band)
     {
         set("eqBandFreq" + juce::String(band), freq[band]);
@@ -1452,10 +1400,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         set("eqBandType" + juce::String(band), (float)type[band]);
         set("eqBandDynamic" + juce::String(band), 0.0f);
     }
-
-    // Set after the band reset loop so the guide value is not overwritten.
-    if (beat && category == 6)
-        set("eqBandDynamic2", 6.0f);
 
     set("threshold", threshold); set("ratio", ratio);
     set("attack", attack); set("release", release);
@@ -1476,6 +1420,13 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
 void HFXAudioProcessorEditor::timerCallback()
 {
+    // Save after the APVTS slider attachment has propagated the user's edit.
+    if (roleStateDirty)
+    {
+        saveCurrentRoleState();
+        roleStateDirty = false;
+    }
+
     const int currentMode = trackMode.getSelectedId();
     if (currentMode != lastPresetMode)
     {

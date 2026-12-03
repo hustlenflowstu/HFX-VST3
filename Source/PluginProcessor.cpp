@@ -195,7 +195,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
     f("tone", "Tone", { -1.0f, 1.0f, 0.01f }, 0.0f);
     f("warmth", "Warmth", { 0.0f, 1.0f, 0.01f }, 0.0f);
     f("satMix", "Saturation Mix", { 0.0f, 1.0f, 0.01f }, 0.35f);
-    f("width", "Width", { 0.0f, 2.0f, 0.01f }, 0.0f);
+    f("width", "Width", { 0.0f, 2.0f, 0.01f }, 1.0f);
     f("pan", "Pan", { -1.0f, 1.0f, 0.01f }, 0.0f);
     f("leftPan", "Left Channel Pan", { -1.0f, 0.0f, 0.01f }, 0.0f);
     f("rightPan", "Right Channel Pan", { 0.0f, 1.0f, 0.01f }, 0.0f);
