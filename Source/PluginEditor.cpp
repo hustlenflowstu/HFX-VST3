@@ -516,6 +516,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 {
     if (activeRoleStateKey < 0)
         return;
+    isUpdatingControls = true;
     if (processor.restoreRoleSnapshot(activeRoleStateKey))
     {
         const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
@@ -532,6 +533,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     }
     rebuildAttachments();
     updateTabVisibility();
+    isUpdatingControls = false;
 }
 
 void HFXAudioProcessorEditor::refreshRoleChoices()
@@ -722,25 +724,17 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        // Merely clicking/dragging a knob without changing its value must not
-        // mark the preset CUSTOM. Tab changes and attachment rebuilds also do
-        // not trigger these mouse-gesture callbacks.
-        knobs[(size_t)i].onDragStart = [this, i]
+        // CUSTOM is driven only by a real slider value change. ComboBox
+        // selection and tab clicks never touch this callback. JUCE's
+        // AudioProcessorValueTreeState attachment updates the slider silently
+        // when a factory preset or restored state is loaded.
+        knobs[(size_t)i].onValueChange = [this]
         {
-            knobDragStartValues[(size_t)i] = knobs[(size_t)i].getValue();
-        };
-        knobs[(size_t)i].onDragEnd = [this, i]
-        {
-            if (isApplyingPreset || activeRoleStateKey < 0)
+            if (isApplyingPreset || isUpdatingControls || activeRoleStateKey < 0)
                 return;
 
-            const double before = knobDragStartValues[(size_t)i];
-            const double after = knobs[(size_t)i].getValue();
-            if (std::abs(after - before) > 0.000001)
-            {
-                presetBox.setSelectedId(1000, juce::dontSendNotification);
-                saveCurrentRoleState();
-            }
+            presetBox.setSelectedId(1000, juce::dontSendNotification);
+            saveCurrentRoleState();
         };
         if (activeTab == 3)
         {
