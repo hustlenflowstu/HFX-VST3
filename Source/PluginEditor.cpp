@@ -403,7 +403,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     presetBox.onChange = [this]
     {
-        if (presetBox.getSelectedId() > 0)
+        if (presetBox.getSelectedId() > 0 && presetBox.getSelectedId() < 1000)
         {
             applyPreset(presetBox.getSelectedId());
             updateTabVisibility();
@@ -488,6 +488,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
 HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
 {
+    saveCurrentRoleState();
     stopTimer();
     for (auto& slider : knobs) slider.setLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
@@ -505,7 +506,10 @@ int HFXAudioProcessorEditor::getCurrentRoleStateKey() const noexcept
 void HFXAudioProcessorEditor::saveCurrentRoleState()
 {
     if (activeRoleStateKey >= 0)
-        processor.storeRoleSnapshot(activeRoleStateKey, presetBox.getSelectedId());
+    {
+        const bool isCustom = presetBox.getText().equalsIgnoreCase("CUSTOM");
+        processor.storeRoleSnapshot(activeRoleStateKey, isCustom ? 0 : presetBox.getSelectedId());
+    }
 }
 
 void HFXAudioProcessorEditor::restoreCurrentRoleState()
@@ -517,6 +521,8 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
         const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
         if (savedPreset > 0)
             presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
+        else
+            presetBox.setSelectedId(1000, juce::dontSendNotification);
     }
     else
     {
@@ -600,7 +606,13 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         for (int i = 0; i < choices.size(); ++i) presetBox.addItem(choices[i], i + 1);
         presetBox.setText("VOCAL MIX PRESETS", juce::dontSendNotification);
     }
-    presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) applyPreset(presetBox.getSelectedId()); };
+    presetBox.addItem("CUSTOM", 1000);
+    presetBox.onChange = [this]
+    {
+        const int selected = presetBox.getSelectedId();
+        if (selected > 0 && selected < 1000)
+            applyPreset(selected);
+    };
 }
 
 bool HFXAudioProcessorEditor::drumBusEligible() const noexcept
@@ -613,7 +625,7 @@ void HFXAudioProcessorEditor::updateTabVisibility()
 {
     const bool drumOnly = drumBusEligible();
     const bool bassMelodyOnly = trackMode.getSelectedId() == 2
-        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() == 8);
+        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() >= 8);
     for (int i = 0; i < panelModeCount; ++i)
     {
         const bool visible = drumOnly ? (i == 0 || i == 3 || i == 6)
@@ -653,7 +665,7 @@ void HFXAudioProcessorEditor::selectTab(int index)
 {
     const bool drumOnly = drumBusEligible();
     const bool bassMelodyOnly = trackMode.getSelectedId() == 2
-        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() == 8);
+        && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() >= 8);
     const int maxTab = drumOnly ? 6 : (bassMelodyOnly ? 3 : 5);
     activeTab = juce::jlimit(0, maxTab, index);
     if (drumOnly && activeTab != 0 && activeTab != 3 && activeTab != 6)
@@ -710,6 +722,13 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
+        knobs[(size_t)i].onValueChange = [this]
+        {
+            if (isApplyingPreset || activeRoleStateKey < 0)
+                return;
+            presetBox.setSelectedId(1000, juce::dontSendNotification);
+            roleStateDirty = true;
+        };
         if (activeTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };
@@ -720,6 +739,7 @@ void HFXAudioProcessorEditor::rebuildAttachments()
 
 void HFXAudioProcessorEditor::applyPreset(int id)
 {
+    isApplyingPreset = true;
     // Keep preset compressor variation tables at function entry so every
     // mode branch can access them consistently on MSVC.
     static constexpr float hfxCompThresholdShift[10] {
@@ -1224,8 +1244,8 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ratio = compRatioSet[v];
         attack = compAttackSet[v];
         release = compReleaseSet[v];
-        drive = (category == 6) ? (5.0f + 0.65f * (float)v) : satDriveSet[v];
-        satMix = (category == 6) ? (0.70f + 0.03f * (float)(v % 6)) : satMixSet[v];
+        drive = (category == 6) ? (4.0f + 2.0f * (float)v / 9.0f) : satDriveSet[v];
+        satMix = (category == 6) ? (0.35f + 0.03f * (float)(v % 6)) : satMixSet[v];
         input = 0.0f; utility = 0.0f; ceiling = -1.0f;
         limiterRelease = 300.0f;
         if (category == 6)
@@ -1342,6 +1362,36 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ceiling = -1.0f;
     }
 
+    // Final role-specific stereo image. These values intentionally override
+    // generic preset variation so each layer keeps its requested placement.
+    if (!beat)
+    {
+        if (stemRole.getSelectedId() == 1)
+        {
+            panL = panR = 0.0f;
+            width = 1.0f;
+        }
+        else
+        {
+            panL = -0.20f;
+            panR = 0.20f;
+            width = 0.80f;
+        }
+    }
+    else if (stemRole.getSelectedId() >= 8)
+    {
+        const int melodyLayer = stemRole.getSelectedId() - 8;
+        width = 1.0f;
+        if (melodyLayer == 0) { panL = 0.0f; panR = 0.0f; }
+        else if (melodyLayer == 1) { panL = -0.20f; panR = 0.20f; }
+        else { panL = -0.30f; panR = 0.30f; }
+    }
+
+    // 808/Bass: dynamic reduction on EQ Band 3 (index 2), 4.5 dB,
+    // to help create room for the kick when low-end energy builds up.
+    if (beat && category == 6)
+        set("eqBandDynamic2", 4.5f);
+
     for (int band = 0; band < 5; ++band)
     {
         set("eqBandFreq" + juce::String(band), freq[band]);
@@ -1362,12 +1412,21 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     set("pan", 0.0f); set("monoFreq", 120.0f); set("haasMs", 0.0f);
 
     processor.storeRoleSnapshot(getCurrentRoleStateKey(), safeId);
+    presetBox.setSelectedId(safeId, juce::dontSendNotification);
+    isApplyingPreset = false;
     status.setText(names[safeId - 1] + " LOADED — GUIDE-BASED STARTING MIX",
                    juce::dontSendNotification);
 }
 
 void HFXAudioProcessorEditor::timerCallback()
 {
+    // Save after the APVTS slider attachment has propagated the user's edit.
+    if (roleStateDirty)
+    {
+        saveCurrentRoleState();
+        roleStateDirty = false;
+    }
+
     const int currentMode = trackMode.getSelectedId();
     if (currentMode != lastPresetMode)
     {
