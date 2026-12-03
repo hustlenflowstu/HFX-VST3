@@ -61,7 +61,7 @@ private:
     int autoMixAnimationFrame = 0;
     bool autoMixOverlayActive = false;
     bool isApplyingPreset = false;
-    bool roleStateDirty = false;
+    std::array<double, 10> knobDragStartValues {};
 
     const std::array<std::array<const char*, 4>, 7> ids {{
         {{ "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0" }},

@@ -722,21 +722,25 @@ void HFXAudioProcessorEditor::rebuildAttachments()
                                        juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        // A tab switch or SliderAttachment rebuild can update a slider's
-        // displayed value. Only an actual user drag should mark the role CUSTOM.
-        knobs[(size_t)i].onDragStart = [this]
+        // Merely clicking/dragging a knob without changing its value must not
+        // mark the preset CUSTOM. Tab changes and attachment rebuilds also do
+        // not trigger these mouse-gesture callbacks.
+        knobs[(size_t)i].onDragStart = [this, i]
         {
-            if (isApplyingPreset || activeRoleStateKey < 0)
-                return;
-            presetBox.setSelectedId(1000, juce::dontSendNotification);
-            roleStateDirty = true;
+            knobDragStartValues[(size_t)i] = knobs[(size_t)i].getValue();
         };
-        knobs[(size_t)i].onDragEnd = [this]
+        knobs[(size_t)i].onDragEnd = [this, i]
         {
             if (isApplyingPreset || activeRoleStateKey < 0)
                 return;
-            saveCurrentRoleState();
-            roleStateDirty = false;
+
+            const double before = knobDragStartValues[(size_t)i];
+            const double after = knobs[(size_t)i].getValue();
+            if (std::abs(after - before) > 0.000001)
+            {
+                presetBox.setSelectedId(1000, juce::dontSendNotification);
+                saveCurrentRoleState();
+            }
         };
         if (activeTab == 3)
         {
@@ -1371,13 +1375,27 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         ceiling = -1.0f;
     }
 
-    // 808/Bass EQ Band 3 follows the supplied guide for every 808 preset:
-    // Frequency 61 Hz, Gain +9.6 dB, Q 0.64, Dynamic 6.0 dB.
+    // 808/Bass EQ Band 3 follows the supplied guide as its common reference.
+    // Dynamic stays fixed at 6.0 dB for every 808 preset, while Frequency,
+    // Gain and Q use curated per-preset values so each preset has a distinct
+    // Band 3 shape. Preset 1 (variation 0) is the exact guide anchor.
     if (beat && category == 6)
     {
-        freq[2] = 61.0f;
-        gain[2] = 9.6f;
-        q[2] = 0.64f;
+        static constexpr float bassBand3Frequency[10] {
+            61.0f, 56.0f, 66.0f, 58.0f, 69.0f,
+            53.0f, 64.0f, 59.0f, 67.0f, 55.0f
+        };
+        static constexpr float bassBand3Gain[10] {
+            9.6f, 8.4f, 10.8f, 7.8f, 11.2f,
+            8.9f, 10.2f, 7.2f, 9.9f, 8.1f
+        };
+        static constexpr float bassBand3Q[10] {
+            0.64f, 0.52f, 0.78f, 0.58f, 0.86f,
+            0.70f, 0.74f, 0.48f, 0.82f, 0.60f
+        };
+        freq[2] = bassBand3Frequency[v];
+        gain[2] = bassBand3Gain[v];
+        q[2] = bassBand3Q[v];
     }
 
     // Final role-specific stereo image. These values intentionally override
@@ -1437,13 +1455,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
 void HFXAudioProcessorEditor::timerCallback()
 {
-    // Save after the APVTS slider attachment has propagated the user's edit.
-    if (roleStateDirty)
-    {
-        saveCurrentRoleState();
-        roleStateDirty = false;
-    }
-
     const int currentMode = trackMode.getSelectedId();
     if (currentMode != lastPresetMode)
     {
