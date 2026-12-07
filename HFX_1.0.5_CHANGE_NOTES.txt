@@ -1,0 +1,6 @@
+HFX VST3 - VERSION 1.0.5 FIX
+
+TOP TRACK MODE LABEL
+- Renamed the first/top dropdown option from "MAIN VOCAL" to "VOCAL".
+- The second dropdown continues to show "MAIN VOCAL" for the specific vocal role.
+- No parameter IDs, preset IDs, DSP behavior, or saved-state keys were changed.
