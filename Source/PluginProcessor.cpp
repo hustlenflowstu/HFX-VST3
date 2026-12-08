@@ -233,6 +233,7 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     compEnvelope = { 0.0f, 0.0f };
     limiterGain = { 1.0f, 1.0f };
     utilityGainSmoothed = 1.0f;
+    drumDriveSmoothed = 1.135f;
     lowState = { 0.0f, 0.0f };
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
@@ -410,6 +411,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float utilityGainTarget = juce::Decibels::decibelsToGain(utilityGainDb);
     // Smooth Utility gain changes over 10 ms to prevent clicks during automation.
     const float utilityGainSmoothCoeff = std::exp(-1.0f / (0.010f * safeSampleRate));
+    const float drumDriveSmoothCoeff = std::exp(-1.0f / (0.008f * safeSampleRate));
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
     const float transientCoeff = std::exp(-1.0f / (0.002f * (float)sampleRateHz));
     const float toneCoeff = std::exp(-1.0f / (0.001f * 2.0f * (float)sampleRateHz));
@@ -437,8 +439,12 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const bool bassOrMelodyMode = beatMode && (currentStemRole == 6 || currentStemRole == 7);
     if (drumBusActive)
     {
-        const float dampHz = pDrumDamp != nullptr ? pDrumDamp->load(std::memory_order_relaxed) : 9200.0f;
-        const float boomPct = pDrumBoom != nullptr ? pDrumBoom->load(std::memory_order_relaxed) : 0.0f;
+        const float dampHz = juce::jlimit(
+            1500.0f, 20000.0f,
+            pDrumDamp != nullptr ? pDrumDamp->load(std::memory_order_relaxed) : 9200.0f);
+        const float boomPct = juce::jlimit(
+            0.0f, 100.0f,
+            pDrumBoom != nullptr ? pDrumBoom->load(std::memory_order_relaxed) : 0.0f);
         const float boomDb = boomPct * 0.10f;
         const float boomHz = 50.0f;
         for (int ch = 0; ch < 2; ++ch)
@@ -484,11 +490,20 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         {
             // Drum Bus: soft drive, high-frequency damping and a tunable low-frequency boom shelf.
             // No compressor, conventional saturator, Utility gain or limiter is inserted here.
-            const float drivePct = pDrumDrive != nullptr ? pDrumDrive->load(std::memory_order_relaxed) : 3.0f;
-            const float driveAmount = 1.0f + drivePct * 0.045f;
+            const float drivePct = juce::jlimit(
+                0.0f, 20.0f,
+                pDrumDrive != nullptr ? pDrumDrive->load(std::memory_order_relaxed) : 3.0f);
+            const float driveTarget = 1.0f + drivePct * 0.045f;
+            // Smooth Drive changes per sample to prevent zipper noise while
+            // retaining the existing normalized soft-saturation character.
+            drumDriveSmoothed = drumDriveSmoothCoeff * drumDriveSmoothed
+                + (1.0f - drumDriveSmoothCoeff) * driveTarget;
+            const float driveAmount = juce::jlimit(1.0f, 1.9f, drumDriveSmoothed);
             const float driveNorm = juce::jmax(0.001f, std::tanh(driveAmount));
             xL = std::tanh(xL * driveAmount) / driveNorm;
             if (right != nullptr) xR = std::tanh(xR * driveAmount) / driveNorm;
+            if (!std::isfinite(xL)) xL = 0.0f;
+            if (right != nullptr && !std::isfinite(xR)) xR = 0.0f;
             xL = drumDampFilters[0].process(xL);
             if (right != nullptr) xR = drumDampFilters[1].process(xR);
             xL = drumBoomFilters[0].process(xL);

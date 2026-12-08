@@ -102,6 +102,7 @@ private:
     std::array<float, 2> compEnvelope { 0.0f, 0.0f };
     std::array<float, 2> limiterGain { 1.0f, 1.0f };
     float utilityGainSmoothed = 1.0f;
+    float drumDriveSmoothed = 1.135f;
     std::array<float, 2> transientEnvelope { 0.0f, 0.0f };
     std::array<float, 2> toneLowState { 0.0f, 0.0f };
     std::array<float, 2> saturatorPreviousInput { 0.0f, 0.0f };

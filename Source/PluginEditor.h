@@ -57,6 +57,7 @@ private:
     int selectedEqBand = 2;
     int lastPresetMode = -1;
     int activeRoleStateKey = -1;
+    int autoMixTargetRoleKey = -1;
     int autoMixWaitTicks = 0;
     int autoMixAnimationFrame = 0;
     bool autoMixOverlayActive = false;

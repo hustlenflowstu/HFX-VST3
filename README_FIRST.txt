@@ -103,3 +103,7 @@ INSTALLER UPDATE — VERSION 1.0.3
 HFX INSTALLER BRANDING
 The Windows installer uses the HFX black/charcoal and orange visual theme.
 The installation wizard includes HFX-branded artwork. Users can still choose the installation folder.
+
+
+LATEST SOURCE UPDATE: HFX 1.3.7
+See Documentation/HFX_1.3.7_DRUM_BUS_AUTOMIX_TRACK_LOCK.txt for this release's changes.

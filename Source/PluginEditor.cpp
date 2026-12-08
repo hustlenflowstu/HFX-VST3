@@ -406,6 +406,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         if (presetBox.getSelectedId() > 0)
         {
             applyPreset(presetBox.getSelectedId());
+            saveCurrentRoleState();
             updateTabVisibility();
             resized();
             repaint();
@@ -415,9 +416,16 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     autoMix.onClick = [this]
     {
+        saveCurrentRoleState();
+        autoMixTargetRoleKey = getCurrentRoleStateKey();
         autoMixWaitTicks = 0;
         autoMixAnimationFrame = 0;
         autoMixOverlayActive = true;
+        // Keep the analysis attached to the track that started AutoMix.
+        trackMode.setEnabled(false);
+        stemRole.setEnabled(false);
+        presetBox.setEnabled(false);
+        autoMix.setEnabled(false);
         autoMixOverlay.setVisible(true);
         autoMixOverlay.toFront(false);
         processor.requestAutoMix();
@@ -518,10 +526,25 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 
     // Restore parameters first, then the saved preset selector. Do not fire
     // onChange here: opening the plugin must never apply a different preset.
-    processor.restoreRoleSnapshot(activeRoleStateKey);
-    const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
-    if (savedPreset > 0)
+    const bool hasSavedRoleState = processor.restoreRoleSnapshot(activeRoleStateKey);
+    int savedPreset = processor.getRolePresetId(activeRoleStateKey);
+
+    if (!hasSavedRoleState)
+    {
+        // A track with no snapshot must not inherit the previous track's audio
+        // settings. Give it the first preset in its own role category instead.
+        const int selectedRole = juce::jmax(1, stemRole.getSelectedId());
+        savedPreset = (selectedRole - 1) * 10 + 1;
+        savedPreset = juce::jlimit(1, trackMode.getSelectedId() == 2 ? 80 : 40, savedPreset);
         presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
+        applyPreset(savedPreset); // creates an independent initial snapshot
+    }
+    else
+    {
+        // Always restore the selector, including ID 0. Otherwise a track with
+        // no saved preset can visually inherit the previous track's selection.
+        presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
+    }
 
     rebuildAttachments();
     updateTabVisibility();
@@ -1436,6 +1459,10 @@ void HFXAudioProcessorEditor::timerCallback()
     {
         autoMixOverlayActive = false;
         autoMixOverlay.setVisible(false);
+        trackMode.setEnabled(true);
+        stemRole.setEnabled(true);
+        presetBox.setEnabled(true);
+        autoMix.setEnabled(true);
         const auto result = processor.takeAutoMixResult();
         const bool beatMode = trackMode.getSelectedId() == 2;
         int category = 0;
@@ -1473,9 +1500,60 @@ void HFXAudioProcessorEditor::timerCallback()
         // filter types, Q values and protected gain settings remain the baseline.
         presetBox.setSelectedId(suggestedPresetId, juce::dontSendNotification);
         applyPreset(suggestedPresetId);
+
+        // Apply the measured recommendations on top of the role's guide preset.
+        // The analysis is deliberately conservative and remains a starting point,
+        // not a claim of fully automatic professional mixing.
+        auto setAutoMixParameter = [this](const juce::String& parameterId, float value)
+        {
+            if (auto* parameter = processor.state().getParameter(parameterId))
+                parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+        };
+
+        for (int band = 0; band < 5; ++band)
+        {
+            const float offsets[5] {
+                result.eqLow, result.eqLowMid, result.eqMid,
+                result.eqHighMid, result.eqHigh
+            };
+            const juce::String id = "eqBandGain" + juce::String(band);
+            if (auto* rawValue = processor.state().getRawParameterValue(id))
+            {
+                const float current = rawValue->load(std::memory_order_relaxed);
+                const float adjusted = juce::jlimit(-18.0f, 18.0f, current + offsets[band]);
+                setAutoMixParameter(id, adjusted);
+            }
+        }
+
+        if (beatMode && stemRole.getSelectedId() <= 6)
+        {
+            // Percussive roles use the dedicated Drum Bus path, not the vocal
+            // compressor/saturator/limiter chain.
+            setAutoMixParameter("drumDrive", juce::jlimit(0.0f, 12.0f, result.drive * 2.0f));
+            setAutoMixParameter("drumDamp",
+                juce::jlimit(3500.0f, 16000.0f, 9200.0f - result.eqHigh * 900.0f));
+            setAutoMixParameter("drumBoom",
+                juce::jlimit(0.0f, 18.0f, 6.0f + result.eqLow * 2.0f));
+            setAutoMixParameter("width", result.width);
+        }
+        else
+        {
+            setAutoMixParameter("threshold", result.threshold);
+            setAutoMixParameter("drive", result.drive);
+            setAutoMixParameter("width", result.width);
+            setAutoMixParameter("inputGain", result.inputGain);
+        }
+
+        // Save both the preset identity and the final AutoMix-adjusted parameter
+        // state to the currently selected track's independent snapshot.
+        processor.storeRoleSnapshot(
+            autoMixTargetRoleKey >= 0 ? autoMixTargetRoleKey : getCurrentRoleStateKey(),
+            suggestedPresetId);
+        autoMixTargetRoleKey = -1;
+
         const int suggestedNameIndex = juce::jlimit(0, presetNames.size() - 1, suggestedPresetId - 1);
         const juce::String suggestedName = presetNames[suggestedNameIndex];
-        status.setText("GUIDELINE PRESET LOADED: " + suggestedName
+        status.setText("AUTOMIX APPLIED & SAVED: " + suggestedName
             + "  |  RMS " + juce::String(result.rmsDb, 1) + " dBFS  |  CREST " + juce::String(result.crestDb, 1) + " dB",
             juce::dontSendNotification);
     }
