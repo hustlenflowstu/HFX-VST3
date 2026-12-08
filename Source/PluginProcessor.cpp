@@ -518,45 +518,60 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 const float high = x - low;
                 const float tilted = low * (1.0f - tone * 0.35f) + high * (1.0f + tone * 0.35f);
 
-                // First-order ADAA for the existing normalized tanh curve.
-                // This is the only DSP change in this diagnostic build.
-                const float safeDrive = juce::jlimit(1.0f, 16.0f, drive);
-                const float norm = juce::jmax(1.0e-4f, std::tanh(safeDrive));
-                const float previous = saturatorPreviousInput[ch];
-                float wet = 0.0f;
+                // First-order ADAA using double precision for the primitive
+                // difference.  The previous float implementation subtracted
+                // two nearly equal log-cosh values in float, which can lose
+                // significant precision for adjacent audio samples.
+                // Keep the same normalized tanh transfer curve as the original.
+                const double safeDrive = juce::jlimit(1.0, 16.0, (double)drive);
+                const double norm = std::max(1.0e-12, std::tanh(safeDrive));
+                const double current = (double)tilted;
+                const double previous = (double)saturatorPreviousInput[ch];
+                double wet = 0.0;
 
                 if (saturatorHasPrevious[ch])
                 {
-                    const float delta = tilted - previous;
-                    if (std::abs(delta) > 1.0e-5f)
+                    const double delta = current - previous;
+                    const double midpoint = 0.5 * (current + previous);
+
+                    if (std::abs(delta) > 1.0e-12)
                     {
-                        const auto logCosh = [](float value)
+                        const auto logCosh = [](double value) noexcept
                         {
-                            const float a = std::abs(value);
-                            return a + std::log1p(std::exp(-2.0f * a))
-                                - 0.69314718056f;
+                            const double a = std::abs(value);
+                            // Stable log(cosh(value)) without cosh overflow.
+                            return a + std::log1p(std::exp(-2.0 * a))
+                                - 0.693147180559945309417232121458176568;
                         };
 
-                        const float currentPrimitive = logCosh(safeDrive * tilted);
-                        const float previousPrimitive = logCosh(safeDrive * previous);
+                        const double currentPrimitive = logCosh(safeDrive * current);
+                        const double previousPrimitive = logCosh(safeDrive * previous);
                         wet = (currentPrimitive - previousPrimitive)
                             / (safeDrive * norm * delta);
                     }
                     else
                     {
-                        const float midpoint = 0.5f * (tilted + previous);
+                        // Limiting value of the ADAA quotient as delta -> 0.
                         wet = std::tanh(safeDrive * midpoint) / norm;
                     }
                 }
                 else
                 {
-                    // Seed the ADAA history without creating a startup transient.
-                    wet = std::tanh(safeDrive * tilted) / norm;
+                    // First sample: seed history and use the instantaneous curve.
+                    wet = std::tanh(safeDrive * current) / norm;
                     saturatorHasPrevious[ch] = true;
                 }
 
                 saturatorPreviousInput[ch] = tilted;
-                return x * (1.0f - satMix) + wet * satMix;
+
+                // Guard against unexpected non-finite values before returning to
+                // the audio path. This should be inactive during normal operation.
+                if (!std::isfinite(wet))
+                    wet = std::tanh(safeDrive * current) / norm;
+
+                const double mixed = (double)x * (1.0 - (double)satMix)
+                    + wet * (double)satMix;
+                return std::isfinite(mixed) ? (float)mixed : x;
             };
             xL = saturate(xL, 0);
             if (right != nullptr) xR = saturate(xR, 1);

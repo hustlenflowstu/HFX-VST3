@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HFX VERSION 1.3.3 LANGUAGES CXX)
+project(HFX VERSION 1.3.4 LANGUAGES CXX)
 
 include(FetchContent)
 set(JUCE_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
