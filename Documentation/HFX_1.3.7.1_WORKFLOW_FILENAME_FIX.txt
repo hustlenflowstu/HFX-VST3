@@ -1,0 +1,13 @@
+HFX 1.3.7.1 — GitHub Installer Artifact Filename Fix
+
+The previous workflow used a version-specific filename. This was brittle when
+the Inno Setup version and workflow version became out of sync.
+
+The upload-artifact step now uses:
+installer_output/HFX_Setup_*.exe
+
+This matches the versioned HFX_Setup_*.exe installer produced in
+installer_output by Inno Setup. The workflow still fails clearly if no
+installer EXE exists.
+
+No DSP, UI, parameter, preset, or installer-script changes.
