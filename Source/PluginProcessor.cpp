@@ -4,7 +4,8 @@
 
 void HFXAudioProcessor::Biquad::setPeak(double sr, float freq, float q, float gainDb) noexcept
 {
-    const double fs = juce::jmax(1000.0, std::isfinite(sr) ? sr : 44100.0);\n    const double f = juce::jlimit(10.0, fs * 0.45, (double)freq);
+    const double fs = juce::jmax(1000.0, std::isfinite(sr) ? sr : 44100.0);
+    const double f = juce::jlimit(10.0, fs * 0.45, (double)freq);
     const double quality = juce::jmax(0.1, (double)q);
     const double A = std::pow(10.0, (double)gainDb / 40.0);
     const double w0 = 2.0 * juce::MathConstants<double>::pi * f / fs;
@@ -49,7 +50,8 @@ void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float 
     const float w = 2.0f * juce::MathConstants<float>::pi * f / fs;
     const float cs = std::cos(w), sn = std::sin(w);
     const float alpha = sn / (2.0f * Q);
-    const float safeGainDb = juce::jlimit(-18.0f, 18.0f, std::isfinite(gainDb) ? gainDb : 0.0f);\n    const float A = std::pow(10.0f, safeGainDb / 40.0f);
+    const float safeGainDb = juce::jlimit(-18.0f, 18.0f, std::isfinite(gainDb) ? gainDb : 0.0f);
+    const float A = std::pow(10.0f, safeGainDb / 40.0f);
     float nb0=1.0f, nb1=0.0f, nb2=0.0f, na0=1.0f, na1=0.0f, na2=0.0f;
     switch (type)
     {
@@ -301,7 +303,8 @@ void HFXAudioProcessor::updateParameters()
     for (int ch = 0; ch < 2; ++ch)
         for (int band = 0; band < 5; ++band)
         {
-            const float freq = juce::jlimit(20.0f, (float)(juce::jmax(1000.0, sampleRateHz) * 0.45),\n                pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed));
+            const float freq = juce::jlimit(20.0f, (float)(juce::jmax(1000.0, sampleRateHz) * 0.45),
+                pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed));
             const float q = pEqBandQ[(size_t)band] != nullptr
                 ? juce::jlimit(0.2f, 8.0f, pEqBandQ[(size_t)band]->load(std::memory_order_relaxed)) : 0.707f;
             const float baseGain = juce::jlimit(-18.0f, 18.0f, pEqBandGain[(size_t)band]->load(std::memory_order_relaxed));
