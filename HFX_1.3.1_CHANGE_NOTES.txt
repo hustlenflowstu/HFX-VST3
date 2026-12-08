@@ -1,0 +1,15 @@
+HFX 1.3.1 — EQ Noise & Stability Maintenance
+
+Based on the user's 2026-12-08 HFX 1.3.0 source upload.
+
+Changes:
+- Reset delay state when EQ stages are switched to unity/inactive stages. This prevents stale filter state from a previous 48 dB/oct configuration leaking through after switching filter types.
+- Clamp EQ frequency to a safe range below Nyquist for the active sample rate.
+- Clamp EQ Q and gain to their existing supported ranges before coefficient generation.
+- Add finite-value guards to the biquad processing state so invalid values cannot propagate through the EQ chain.
+- Keep the existing EQ controls, parameter IDs, presets, and editor files unchanged.
+
+Validation:
+- Source-level checks and ZIP integrity only.
+- Not compiled and not auditioned in Ableton Live or Bitwig.
+- This is a targeted EQ stability fix; if noise remains, a short audio example and exact control settings are needed to isolate other possible sources.

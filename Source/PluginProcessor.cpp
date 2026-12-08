@@ -4,10 +4,10 @@
 
 void HFXAudioProcessor::Biquad::setPeak(double sr, float freq, float q, float gainDb) noexcept
 {
-    const double f = juce::jlimit(10.0, sr * 0.45, (double)freq);
+    const double fs = juce::jmax(1000.0, std::isfinite(sr) ? sr : 44100.0);\n    const double f = juce::jlimit(10.0, fs * 0.45, (double)freq);
     const double quality = juce::jmax(0.1, (double)q);
     const double A = std::pow(10.0, (double)gainDb / 40.0);
-    const double w0 = 2.0 * juce::MathConstants<double>::pi * f / sr;
+    const double w0 = 2.0 * juce::MathConstants<double>::pi * f / fs;
     const double cw = std::cos(w0);
     const double sw = std::sin(w0);
     const double alpha = sw / (2.0 * quality);
@@ -17,6 +17,11 @@ void HFXAudioProcessor::Biquad::setPeak(double sr, float freq, float q, float ga
     b2 = (float)((1.0 - alpha * A) / a0);
     a1 = (float)((-2.0 * cw) / a0);
     a2 = (float)((1.0 - alpha / A) / a0);
+
+    // This method is used to turn unused EQ stages into a unity filter.
+    // Clear their old delay state as well: stale state from a previous
+    // 48 dB/oct filter can otherwise leak into the next audio block.
+    reset();
 }
 
 
@@ -40,11 +45,11 @@ void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float 
 {
     const float fs = (float)juce::jmax(1000.0, sr);
     const float f = juce::jlimit(10.0f, fs * 0.45f, freq);
-    const float Q = juce::jmax(0.1f, q);
+    const float Q = juce::jlimit(0.2f, 8.0f, std::isfinite(q) ? q : 0.707f);
     const float w = 2.0f * juce::MathConstants<float>::pi * f / fs;
     const float cs = std::cos(w), sn = std::sin(w);
     const float alpha = sn / (2.0f * Q);
-    const float A = std::pow(10.0f, gainDb / 40.0f);
+    const float safeGainDb = juce::jlimit(-18.0f, 18.0f, std::isfinite(gainDb) ? gainDb : 0.0f);\n    const float A = std::pow(10.0f, safeGainDb / 40.0f);
     float nb0=1.0f, nb1=0.0f, nb2=0.0f, na0=1.0f, na1=0.0f, na2=0.0f;
     switch (type)
     {
@@ -91,9 +96,24 @@ void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float 
 
 float HFXAudioProcessor::Biquad::process(float x) noexcept
 {
+    if (!std::isfinite(x))
+    {
+        reset();
+        return 0.0f;
+    }
+
     const float y = b0 * x + z1;
-    z1 = b1 * x - a1 * y + z2;
-    z2 = b2 * x - a2 * y;
+    const float nextZ1 = b1 * x - a1 * y + z2;
+    const float nextZ2 = b2 * x - a2 * y;
+
+    if (!std::isfinite(y) || !std::isfinite(nextZ1) || !std::isfinite(nextZ2))
+    {
+        reset();
+        return 0.0f;
+    }
+
+    z1 = nextZ1;
+    z2 = nextZ2;
     return y;
 }
 
@@ -281,10 +301,10 @@ void HFXAudioProcessor::updateParameters()
     for (int ch = 0; ch < 2; ++ch)
         for (int band = 0; band < 5; ++band)
         {
-            const float freq = pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed);
+            const float freq = juce::jlimit(20.0f, (float)(juce::jmax(1000.0, sampleRateHz) * 0.45),\n                pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed));
             const float q = pEqBandQ[(size_t)band] != nullptr
-                ? pEqBandQ[(size_t)band]->load(std::memory_order_relaxed) : 0.707f;
-            const float baseGain = pEqBandGain[(size_t)band]->load(std::memory_order_relaxed);
+                ? juce::jlimit(0.2f, 8.0f, pEqBandQ[(size_t)band]->load(std::memory_order_relaxed)) : 0.707f;
+            const float baseGain = juce::jlimit(-18.0f, 18.0f, pEqBandGain[(size_t)band]->load(std::memory_order_relaxed));
             const float dynamicDb = pEqBandDynamic[(size_t)band] != nullptr
                 ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed) * eqDynamicDetector.load(std::memory_order_relaxed) : 0.0f;
             const int type = pEqBandType[(size_t)band] != nullptr
