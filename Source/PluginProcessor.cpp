@@ -401,7 +401,15 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
     const float transientCoeff = std::exp(-1.0f / (0.002f * (float)sampleRateHz));
     const float toneCoeff = std::exp(-1.0f / (0.001f * 2.0f * (float)sampleRateHz));
-    const float width = pWidth->load(std::memory_order_relaxed);
+    // Guard stereo controls against invalid host/state values.
+    const float width = pWidth != nullptr
+        ? juce::jlimit(0.0f, 2.0f, pWidth->load(std::memory_order_relaxed))
+        : 1.0f;
+    const float monoMakerHz = pMonoFreq != nullptr
+        ? juce::jlimit(20.0f, 300.0f, pMonoFreq->load(std::memory_order_relaxed))
+        : 120.0f;
+    const float monoMakerCoeff = std::exp(-juce::MathConstants<float>::twoPi
+        * monoMakerHz / (float)juce::jmax(1000.0, sampleRateHz));
     // One-direction controls combine into a constant-power stereo balance.
     const float panL = pLeftPan != nullptr ? juce::jlimit(-1.0f, 0.0f, pLeftPan->load(std::memory_order_relaxed)) : 0.0f;
     const float panR = pRightPan != nullptr ? juce::jlimit(0.0f, 1.0f, pRightPan->load(std::memory_order_relaxed)) : 0.0f;
@@ -597,10 +605,16 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
         if (right != nullptr)
         {
-            // Mid/side width followed by independent constant-power left/right pan.
+            // Mono Maker: remove low-frequency content from the SIDE channel.
+            // This keeps bass information centered without changing the MID channel.
             const float mid = 0.5f * (xL + xR);
             const float side = 0.5f * (xL - xR);
-            const float widenedSide = side * width;
+            stereoSideLowState = (1.0f - monoMakerCoeff) * side
+                + monoMakerCoeff * stereoSideLowState;
+            const float sideHighPassed = side - stereoSideLowState;
+
+            // Width is applied to the remaining side signal, then constant-power pan.
+            const float widenedSide = sideHighPassed * width;
             xL = (mid + widenedSide) * panLeft;
             xR = (mid - widenedSide) * panRight;
         }
