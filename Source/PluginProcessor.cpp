@@ -235,6 +235,8 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     lowState = { 0.0f, 0.0f };
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
+    saturatorPreviousInput = { 0.0f, 0.0f };
+    saturatorHasPrevious = { false, false };
     eqDynamicDetector.store(0.0f, std::memory_order_relaxed);
     stereoSideLowState = 0.0f;
     compressorGR.store(0.0f);
@@ -399,7 +401,11 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
     const float transientCoeff = std::exp(-1.0f / (0.002f * (float)sampleRateHz));
     const float toneCoeff = std::exp(-1.0f / (0.001f * 2.0f * (float)sampleRateHz));
-    const float width = pWidth->load(std::memory_order_relaxed);
+    const float width = juce::jlimit(0.0f, 2.0f, pWidth->load(std::memory_order_relaxed));
+    const float monoFrequency = pMonoFreq != nullptr
+        ? juce::jlimit(20.0f, 300.0f, pMonoFreq->load(std::memory_order_relaxed)) : 120.0f;
+    const float sideHighPassCoeff = 1.0f - std::exp(
+        -2.0f * juce::MathConstants<float>::pi * monoFrequency / safeSampleRate);
     // One-direction controls combine into a constant-power stereo balance.
     const float panL = pLeftPan != nullptr ? juce::jlimit(-1.0f, 0.0f, pLeftPan->load(std::memory_order_relaxed)) : 0.0f;
     const float panR = pRightPan != nullptr ? juce::jlimit(0.0f, 1.0f, pRightPan->load(std::memory_order_relaxed)) : 0.0f;
@@ -510,12 +516,46 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
             auto saturate = [&](float x, int channel)
             {
-                toneLowState[(size_t)channel] = toneCoeff * toneLowState[(size_t)channel] + (1.0f - toneCoeff) * x;
-                const float low = toneLowState[(size_t)channel];
+                const auto ch = (size_t)channel;
+                toneLowState[ch] = toneCoeff * toneLowState[ch] + (1.0f - toneCoeff) * x;
+                const float low = toneLowState[ch];
                 const float high = x - low;
                 const float tilted = low * (1.0f - tone * 0.35f) + high * (1.0f + tone * 0.35f);
-                const float norm = juce::jmax(0.001f, std::tanh(drive));
-                const float wet = std::tanh(tilted * drive) / norm;
+
+                // First-order ADAA for the normalized tanh waveshaper. This
+                // reduces foldback aliasing without changing the existing Drive,
+                // Tone or Mix controls or adding plugin latency.
+                const float safeDrive = juce::jlimit(1.0f, 16.0f, drive);
+                const float norm = juce::jmax(1.0e-4f, std::tanh(safeDrive));
+                const float previous = saturatorPreviousInput[ch];
+                float wet = 0.0f;
+                if (saturatorHasPrevious[ch])
+                {
+                    const float delta = tilted - previous;
+                    if (std::abs(delta) > 1.0e-5f)
+                    {
+                        const auto logCosh = [](float value)
+                        {
+                            const float a = std::abs(value);
+                            return a + std::log1p(std::exp(-2.0f * a)) - 0.69314718056f;
+                        };
+                        const float currentPrimitive = logCosh(safeDrive * tilted);
+                        const float previousPrimitive = logCosh(safeDrive * previous);
+                        wet = (currentPrimitive - previousPrimitive)
+                            / (safeDrive * norm * delta);
+                    }
+                    else
+                    {
+                        const float midpoint = 0.5f * (tilted + previous);
+                        wet = std::tanh(safeDrive * midpoint) / norm;
+                    }
+                }
+                else
+                {
+                    wet = std::tanh(safeDrive * tilted) / norm;
+                    saturatorHasPrevious[ch] = true;
+                }
+                saturatorPreviousInput[ch] = tilted;
                 return x * (1.0f - satMix) + wet * satMix;
             };
             xL = saturate(xL, 0);
@@ -545,7 +585,13 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             // Mid/side width followed by independent constant-power left/right pan.
             const float mid = 0.5f * (xL + xR);
             const float side = 0.5f * (xL - xR);
-            const float widenedSide = side * width;
+
+            // Mono-maker: remove only the low-frequency component of the
+            // side signal, retaining stereo information above the selected
+            // cutoff. This keeps bass/low mids more stable in mono playback.
+            stereoSideLowState += sideHighPassCoeff * (side - stereoSideLowState);
+            const float controlledSide = side - stereoSideLowState;
+            const float widenedSide = controlledSide * width;
             xL = (mid + widenedSide) * panLeft;
             xR = (mid - widenedSide) * panRight;
         }

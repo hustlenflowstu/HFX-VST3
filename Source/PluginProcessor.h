@@ -103,6 +103,8 @@ private:
     std::array<float, 2> limiterGain { 1.0f, 1.0f };
     std::array<float, 2> transientEnvelope { 0.0f, 0.0f };
     std::array<float, 2> toneLowState { 0.0f, 0.0f };
+    std::array<float, 2> saturatorPreviousInput { 0.0f, 0.0f };
+    std::array<bool, 2> saturatorHasPrevious { false, false };
     std::atomic<float> eqDynamicDetector { 0.0f };
     float stereoSideLowState = 0.0f;
     juce::AudioBuffer<float> delayBuffer;
