@@ -1,0 +1,14 @@
+HFX CUSTOM PRESET TRIGGER FIX
+
+Changes:
+- Removed mouse drag start/end detection as the CUSTOM trigger.
+- CUSTOM is now selected only from the slider onValueChange callback.
+- Clicking EQ / Compressor / Saturator / Pan & Width tabs does not mark CUSTOM.
+- Selecting a factory preset does not mark CUSTOM.
+- Restoring role snapshots is guarded so loading saved values does not mark CUSTOM.
+- A knob value change marks CUSTOM and saves the current role snapshot.
+
+Verification:
+- ZIP archive integrity checked.
+- Basic source delimiter checks passed.
+- Not compiled with Windows MSVC and not tested in a DAW.

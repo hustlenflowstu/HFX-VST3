@@ -232,6 +232,7 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     for (auto& filter : drumBoomFilters) filter.reset();
     compEnvelope = { 0.0f, 0.0f };
     limiterGain = { 1.0f, 1.0f };
+    utilityGainSmoothed = 1.0f;
     lowState = { 0.0f, 0.0f };
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
@@ -396,8 +397,19 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
     const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * safeSampleRate));
     const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * safeSampleRate));
-    const float limiterReleaseCoeff = std::exp(-1.0f / (0.001f * pLimitRelease->load(std::memory_order_relaxed) * (float)sampleRateHz));
-    const float ceiling = juce::Decibels::decibelsToGain(pCeiling->load(std::memory_order_relaxed));
+    const float limiterReleaseMs = juce::jlimit(
+        10.0f, 500.0f, pLimitRelease->load(std::memory_order_relaxed));
+    const float limiterReleaseCoeff = std::exp(
+        -1.0f / (0.001f * limiterReleaseMs * safeSampleRate));
+    const float ceilingDb = juce::jlimit(
+        -12.0f, 0.0f, pCeiling->load(std::memory_order_relaxed));
+    const float ceiling = juce::Decibels::decibelsToGain(ceilingDb);
+    const float utilityGainDb = juce::jlimit(
+        -24.0f, 24.0f,
+        pUtilityGain != nullptr ? pUtilityGain->load(std::memory_order_relaxed) : 0.0f);
+    const float utilityGainTarget = juce::Decibels::decibelsToGain(utilityGainDb);
+    // Smooth Utility gain changes over 10 ms to prevent clicks during automation.
+    const float utilityGainSmoothCoeff = std::exp(-1.0f / (0.010f * safeSampleRate));
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
     const float transientCoeff = std::exp(-1.0f / (0.002f * (float)sampleRateHz));
     const float toneCoeff = std::exp(-1.0f / (0.001f * 2.0f * (float)sampleRateHz));
@@ -586,16 +598,39 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
             if (!bassOrMelodyMode)
             {
-                const float utilityGainDb = pUtilityGain != nullptr ? pUtilityGain->load(std::memory_order_relaxed) : 0.0f;
-                const float utilityLinear = juce::Decibels::decibelsToGain(utilityGainDb);
-                xL *= utilityLinear;
-                if (right != nullptr) xR *= utilityLinear;
+                utilityGainSmoothed = utilityGainSmoothCoeff * utilityGainSmoothed
+                    + (1.0f - utilityGainSmoothCoeff) * utilityGainTarget;
+                xL *= utilityGainSmoothed;
+                if (right != nullptr) xR *= utilityGainSmoothed;
 
-                const float peak = right != nullptr ? juce::jmax(std::abs(xL), std::abs(xR)) : std::abs(xL);
-                const float targetGain = peak > ceiling ? ceiling / juce::jmax(1.0e-9f, peak) : 1.0f;
-                if (targetGain < limiterGain[0]) limiterGain[0] = targetGain;
-                else limiterGain[0] = limiterReleaseCoeff * limiterGain[0] + (1.0f - limiterReleaseCoeff) * targetGain;
+                // Sanitize invalid samples before peak detection so a NaN cannot
+                // poison the linked stereo limiter's gain state.
+                if (!std::isfinite(xL)) xL = 0.0f;
+                if (right != nullptr && !std::isfinite(xR)) xR = 0.0f;
+
+                // Linked stereo sample-peak limiting: both channels receive the
+                // same gain, preserving the stereo image during gain reduction.
+                const float peak = right != nullptr
+                    ? juce::jmax(std::abs(xL), std::abs(xR))
+                    : std::abs(xL);
+                const float safePeak = std::isfinite(peak) ? peak : 0.0f;
+                const float targetGain = safePeak > ceiling
+                    ? ceiling / juce::jmax(1.0e-9f, safePeak)
+                    : 1.0f;
+
+                // Instant attack, smoothed release. Never allow the limiter
+                // envelope to exceed unity or become non-finite.
+                if (targetGain < limiterGain[0])
+                    limiterGain[0] = targetGain;
+                else
+                    limiterGain[0] = limiterReleaseCoeff * limiterGain[0]
+                        + (1.0f - limiterReleaseCoeff) * targetGain;
+
+                if (!std::isfinite(limiterGain[0]))
+                    limiterGain[0] = 1.0f;
+                limiterGain[0] = juce::jlimit(0.0f, 1.0f, limiterGain[0]);
                 limiterGain[1] = limiterGain[0];
+
                 const float limitGR = -juce::Decibels::gainToDecibels(limiterGain[0], -90.0f);
                 maxLimitReduction = juce::jmax(maxLimitReduction, limitGR);
                 xL *= limiterGain[0];

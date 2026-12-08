@@ -1,0 +1,23 @@
+HFX 1.3.6 — LIMITER & UTILITY STABILITY UPGRADE
+
+Based on the user-tested HFX 1.3.5 source package.
+
+Changes:
+- Utility gain is smoothed over approximately 10 ms to reduce clicks during automation and parameter changes.
+- Utility gain values are guarded to the existing -24 dB to +24 dB range.
+- Limiter release and ceiling values are guarded to their existing parameter ranges.
+- Linked stereo sample-peak limiting is retained: left and right channels share the same gain reduction.
+- Limiter attack remains immediate; release remains exponential and smoothed.
+- Non-finite samples are sanitized before limiter peak detection.
+- Limiter gain state is constrained to a finite 0–1 range.
+- Saturator ADAA and Pan & Width processing are retained from the supplied 1.3.5 source.
+- Existing UI, parameter IDs, presets and module routing are preserved.
+
+Signal-chain placement:
+Saturator -> Utility Gain -> Limiter -> Pan & Width.
+Existing role-specific bypass behavior is preserved.
+
+Validation:
+- ZIP integrity and source-level checks performed.
+- Not compiled or auditioned in a DAW as part of this package creation.
+- Limiter is a sample-peak limiter; this upgrade does not claim certified true-peak limiting.
