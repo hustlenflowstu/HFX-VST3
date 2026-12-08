@@ -235,6 +235,8 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     lowState = { 0.0f, 0.0f };
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
+    saturatorPreviousInput = { 0.0f, 0.0f };
+    saturatorHasPrevious = { false, false };
     eqDynamicDetector.store(0.0f, std::memory_order_relaxed);
     stereoSideLowState = 0.0f;
     compressorGR.store(0.0f);
@@ -510,12 +512,50 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
             auto saturate = [&](float x, int channel)
             {
-                toneLowState[(size_t)channel] = toneCoeff * toneLowState[(size_t)channel] + (1.0f - toneCoeff) * x;
-                const float low = toneLowState[(size_t)channel];
+                const auto ch = (size_t)channel;
+                toneLowState[ch] = toneCoeff * toneLowState[ch] + (1.0f - toneCoeff) * x;
+                const float low = toneLowState[ch];
                 const float high = x - low;
                 const float tilted = low * (1.0f - tone * 0.35f) + high * (1.0f + tone * 0.35f);
-                const float norm = juce::jmax(0.001f, std::tanh(drive));
-                const float wet = std::tanh(tilted * drive) / norm;
+
+                // First-order ADAA for the existing normalized tanh curve.
+                // This is the only DSP change in this diagnostic build.
+                const float safeDrive = juce::jlimit(1.0f, 16.0f, drive);
+                const float norm = juce::jmax(1.0e-4f, std::tanh(safeDrive));
+                const float previous = saturatorPreviousInput[ch];
+                float wet = 0.0f;
+
+                if (saturatorHasPrevious[ch])
+                {
+                    const float delta = tilted - previous;
+                    if (std::abs(delta) > 1.0e-5f)
+                    {
+                        const auto logCosh = [](float value)
+                        {
+                            const float a = std::abs(value);
+                            return a + std::log1p(std::exp(-2.0f * a))
+                                - 0.69314718056f;
+                        };
+
+                        const float currentPrimitive = logCosh(safeDrive * tilted);
+                        const float previousPrimitive = logCosh(safeDrive * previous);
+                        wet = (currentPrimitive - previousPrimitive)
+                            / (safeDrive * norm * delta);
+                    }
+                    else
+                    {
+                        const float midpoint = 0.5f * (tilted + previous);
+                        wet = std::tanh(safeDrive * midpoint) / norm;
+                    }
+                }
+                else
+                {
+                    // Seed the ADAA history without creating a startup transient.
+                    wet = std::tanh(safeDrive * tilted) / norm;
+                    saturatorHasPrevious[ch] = true;
+                }
+
+                saturatorPreviousInput[ch] = tilted;
                 return x * (1.0f - satMix) + wet * satMix;
             };
             xL = saturate(xL, 0);
