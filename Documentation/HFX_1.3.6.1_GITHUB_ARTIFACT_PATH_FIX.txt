@@ -1,0 +1,12 @@
+HFX 1.3.6.1 — GitHub Artifact Path Fix
+
+The Windows build workflow previously searched for:
+installer_output/HFX_Setup_1.0.3_x64.exe
+
+The Inno Setup script for HFX 1.3.6 outputs:
+installer_output/HFX_Setup_1.3.6_x64.exe
+
+The workflow upload-artifact path now matches the installer output filename.
+The workflow is configured to fail clearly if the expected installer is not produced.
+
+No audio DSP, UI, parameters, or presets were changed.
