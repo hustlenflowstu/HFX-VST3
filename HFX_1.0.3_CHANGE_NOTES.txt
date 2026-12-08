@@ -1,6 +1,0 @@
-HFX VERSION 1.0.3
-
-- Updated the installer license page to the supplied HFX End User License Agreement (EULA), version 1.0.3.
-- Updated the Windows installer version and output filename to HFX_Setup_1.0.3_x64.exe.
-- Windows 64-bit / VST3-only build scope is unchanged.
-- Installation folder selection remains available; the default is the Windows system VST3 folder.
