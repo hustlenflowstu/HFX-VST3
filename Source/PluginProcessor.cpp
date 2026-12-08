@@ -4,11 +4,10 @@
 
 void HFXAudioProcessor::Biquad::setPeak(double sr, float freq, float q, float gainDb) noexcept
 {
-    const double fs = juce::jmax(1000.0, std::isfinite(sr) ? sr : 44100.0);
-    const double f = juce::jlimit(10.0, fs * 0.45, (double)freq);
+    const double f = juce::jlimit(10.0, sr * 0.45, (double)freq);
     const double quality = juce::jmax(0.1, (double)q);
     const double A = std::pow(10.0, (double)gainDb / 40.0);
-    const double w0 = 2.0 * juce::MathConstants<double>::pi * f / fs;
+    const double w0 = 2.0 * juce::MathConstants<double>::pi * f / sr;
     const double cw = std::cos(w0);
     const double sw = std::sin(w0);
     const double alpha = sw / (2.0 * quality);
@@ -18,11 +17,6 @@ void HFXAudioProcessor::Biquad::setPeak(double sr, float freq, float q, float ga
     b2 = (float)((1.0 - alpha * A) / a0);
     a1 = (float)((-2.0 * cw) / a0);
     a2 = (float)((1.0 - alpha / A) / a0);
-
-    // This method is used to turn unused EQ stages into a unity filter.
-    // Clear their old delay state as well: stale state from a previous
-    // 48 dB/oct filter can otherwise leak into the next audio block.
-    reset();
 }
 
 
@@ -46,12 +40,11 @@ void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float 
 {
     const float fs = (float)juce::jmax(1000.0, sr);
     const float f = juce::jlimit(10.0f, fs * 0.45f, freq);
-    const float Q = juce::jlimit(0.2f, 8.0f, std::isfinite(q) ? q : 0.707f);
+    const float Q = juce::jmax(0.1f, q);
     const float w = 2.0f * juce::MathConstants<float>::pi * f / fs;
     const float cs = std::cos(w), sn = std::sin(w);
     const float alpha = sn / (2.0f * Q);
-    const float safeGainDb = juce::jlimit(-18.0f, 18.0f, std::isfinite(gainDb) ? gainDb : 0.0f);
-    const float A = std::pow(10.0f, safeGainDb / 40.0f);
+    const float A = std::pow(10.0f, gainDb / 40.0f);
     float nb0=1.0f, nb1=0.0f, nb2=0.0f, na0=1.0f, na1=0.0f, na2=0.0f;
     switch (type)
     {
@@ -98,24 +91,9 @@ void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float 
 
 float HFXAudioProcessor::Biquad::process(float x) noexcept
 {
-    if (!std::isfinite(x))
-    {
-        reset();
-        return 0.0f;
-    }
-
     const float y = b0 * x + z1;
-    const float nextZ1 = b1 * x - a1 * y + z2;
-    const float nextZ2 = b2 * x - a2 * y;
-
-    if (!std::isfinite(y) || !std::isfinite(nextZ1) || !std::isfinite(nextZ2))
-    {
-        reset();
-        return 0.0f;
-    }
-
-    z1 = nextZ1;
-    z2 = nextZ2;
+    z1 = b1 * x - a1 * y + z2;
+    z2 = b2 * x - a2 * y;
     return y;
 }
 
@@ -254,12 +232,9 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     for (auto& filter : drumBoomFilters) filter.reset();
     compEnvelope = { 0.0f, 0.0f };
     limiterGain = { 1.0f, 1.0f };
-    limiterPreviousSample = { 0.0f, 0.0f };
     lowState = { 0.0f, 0.0f };
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
-    saturatorPreviousInput = { 0.0f, 0.0f };
-    saturatorHasPrevious = { false, false };
     eqDynamicDetector.store(0.0f, std::memory_order_relaxed);
     stereoSideLowState = 0.0f;
     compressorGR.store(0.0f);
@@ -303,11 +278,10 @@ void HFXAudioProcessor::updateParameters()
     for (int ch = 0; ch < 2; ++ch)
         for (int band = 0; band < 5; ++band)
         {
-            const float freq = juce::jlimit(20.0f, (float)(juce::jmax(1000.0, sampleRateHz) * 0.45),
-                pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed));
+            const float freq = pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed);
             const float q = pEqBandQ[(size_t)band] != nullptr
-                ? juce::jlimit(0.2f, 8.0f, pEqBandQ[(size_t)band]->load(std::memory_order_relaxed)) : 0.707f;
-            const float baseGain = juce::jlimit(-18.0f, 18.0f, pEqBandGain[(size_t)band]->load(std::memory_order_relaxed));
+                ? pEqBandQ[(size_t)band]->load(std::memory_order_relaxed) : 0.707f;
+            const float baseGain = pEqBandGain[(size_t)band]->load(std::memory_order_relaxed);
             const float dynamicDb = pEqBandDynamic[(size_t)band] != nullptr
                 ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed) * eqDynamicDetector.load(std::memory_order_relaxed) : 0.0f;
             const int type = pEqBandType[(size_t)band] != nullptr
@@ -420,23 +394,12 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
     const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * safeSampleRate));
     const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * safeSampleRate));
-    const float limiterReleaseMs = pLimitRelease != nullptr
-        ? juce::jlimit(10.0f, 500.0f, pLimitRelease->load(std::memory_order_relaxed)) : 80.0f;
-    const float limiterReleaseCoeff = std::exp(-1.0f / (0.001f * limiterReleaseMs * safeSampleRate));
-    const float ceilingDb = pCeiling != nullptr
-        ? juce::jlimit(-12.0f, 0.0f, pCeiling->load(std::memory_order_relaxed)) : -1.0f;
-    const float ceiling = juce::Decibels::decibelsToGain(ceilingDb);
-    const float utilityGainDb = pUtilityGain != nullptr
-        ? juce::jlimit(-24.0f, 24.0f, pUtilityGain->load(std::memory_order_relaxed)) : 0.0f;
-    const float utilityLinear = juce::Decibels::decibelsToGain(utilityGainDb);
+    const float limiterReleaseCoeff = std::exp(-1.0f / (0.001f * pLimitRelease->load(std::memory_order_relaxed) * (float)sampleRateHz));
+    const float ceiling = juce::Decibels::decibelsToGain(pCeiling->load(std::memory_order_relaxed));
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
     const float transientCoeff = std::exp(-1.0f / (0.002f * (float)sampleRateHz));
     const float toneCoeff = std::exp(-1.0f / (0.001f * 2.0f * (float)sampleRateHz));
-    const float width = juce::jlimit(0.0f, 2.0f, pWidth->load(std::memory_order_relaxed));
-    const float monoFrequency = pMonoFreq != nullptr
-        ? juce::jlimit(20.0f, 300.0f, pMonoFreq->load(std::memory_order_relaxed)) : 120.0f;
-    const float sideHighPassCoeff = 1.0f - std::exp(
-        -2.0f * juce::MathConstants<float>::pi * monoFrequency / safeSampleRate);
+    const float width = pWidth->load(std::memory_order_relaxed);
     // One-direction controls combine into a constant-power stereo balance.
     const float panL = pLeftPan != nullptr ? juce::jlimit(-1.0f, 0.0f, pLeftPan->load(std::memory_order_relaxed)) : 0.0f;
     const float panR = pRightPan != nullptr ? juce::jlimit(0.0f, 1.0f, pRightPan->load(std::memory_order_relaxed)) : 0.0f;
@@ -449,6 +412,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int currentStemRole = (int)std::round(pStemRole->load(std::memory_order_relaxed));
     const bool beatMode = pTrackMode->load(std::memory_order_relaxed) >= 0.5f;
     const bool drumBusActive = beatMode && currentStemRole < 6;
+    const bool bassOrMelodyMode = beatMode && (currentStemRole == 6 || currentStemRole == 7);
     if (drumBusActive)
     {
         const float dampHz = pDrumDamp != nullptr ? pDrumDamp->load(std::memory_order_relaxed) : 9200.0f;
@@ -546,53 +510,34 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
             auto saturate = [&](float x, int channel)
             {
-                const auto ch = (size_t)channel;
-                toneLowState[ch] = toneCoeff * toneLowState[ch] + (1.0f - toneCoeff) * x;
-                const float low = toneLowState[ch];
+                toneLowState[(size_t)channel] = toneCoeff * toneLowState[(size_t)channel] + (1.0f - toneCoeff) * x;
+                const float low = toneLowState[(size_t)channel];
                 const float high = x - low;
                 const float tilted = low * (1.0f - tone * 0.35f) + high * (1.0f + tone * 0.35f);
-
-                // First-order ADAA for the normalized tanh waveshaper. This
-                // reduces foldback aliasing without changing the existing Drive,
-                // Tone or Mix controls or adding plugin latency.
-                const float safeDrive = juce::jlimit(1.0f, 16.0f, drive);
-                const float norm = juce::jmax(1.0e-4f, std::tanh(safeDrive));
-                const float previous = saturatorPreviousInput[ch];
-                float wet = 0.0f;
-                if (saturatorHasPrevious[ch])
-                {
-                    const float delta = tilted - previous;
-                    if (std::abs(delta) > 1.0e-5f)
-                    {
-                        const auto logCosh = [](float value)
-                        {
-                            const float a = std::abs(value);
-                            return a + std::log1p(std::exp(-2.0f * a)) - 0.69314718056f;
-                        };
-                        const float currentPrimitive = logCosh(safeDrive * tilted);
-                        const float previousPrimitive = logCosh(safeDrive * previous);
-                        wet = (currentPrimitive - previousPrimitive)
-                            / (safeDrive * norm * delta);
-                    }
-                    else
-                    {
-                        const float midpoint = 0.5f * (tilted + previous);
-                        wet = std::tanh(safeDrive * midpoint) / norm;
-                    }
-                }
-                else
-                {
-                    wet = std::tanh(safeDrive * tilted) / norm;
-                    saturatorHasPrevious[ch] = true;
-                }
-                saturatorPreviousInput[ch] = tilted;
+                const float norm = juce::jmax(0.001f, std::tanh(drive));
+                const float wet = std::tanh(tilted * drive) / norm;
                 return x * (1.0f - satMix) + wet * satMix;
             };
             xL = saturate(xL, 0);
             if (right != nullptr) xR = saturate(xR, 1);
 
-            // Utility gain and final output limiting are applied after stereo
-            // imaging so width/pan cannot create peaks beyond the ceiling.
+            if (!bassOrMelodyMode)
+            {
+                const float utilityGainDb = pUtilityGain != nullptr ? pUtilityGain->load(std::memory_order_relaxed) : 0.0f;
+                const float utilityLinear = juce::Decibels::decibelsToGain(utilityGainDb);
+                xL *= utilityLinear;
+                if (right != nullptr) xR *= utilityLinear;
+
+                const float peak = right != nullptr ? juce::jmax(std::abs(xL), std::abs(xR)) : std::abs(xL);
+                const float targetGain = peak > ceiling ? ceiling / juce::jmax(1.0e-9f, peak) : 1.0f;
+                if (targetGain < limiterGain[0]) limiterGain[0] = targetGain;
+                else limiterGain[0] = limiterReleaseCoeff * limiterGain[0] + (1.0f - limiterReleaseCoeff) * targetGain;
+                limiterGain[1] = limiterGain[0];
+                const float limitGR = -juce::Decibels::gainToDecibels(limiterGain[0], -90.0f);
+                maxLimitReduction = juce::jmax(maxLimitReduction, limitGR);
+                xL *= limiterGain[0];
+                if (right != nullptr) xR *= limiterGain[0];
+            }
         }
 
         if (right != nullptr)
@@ -600,59 +545,11 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             // Mid/side width followed by independent constant-power left/right pan.
             const float mid = 0.5f * (xL + xR);
             const float side = 0.5f * (xL - xR);
-
-            // Mono-maker: remove only the low-frequency component of the
-            // side signal, retaining stereo information above the selected
-            // cutoff. This keeps bass/low mids more stable in mono playback.
-            stereoSideLowState += sideHighPassCoeff * (side - stereoSideLowState);
-            const float controlledSide = side - stereoSideLowState;
-            const float widenedSide = controlledSide * width;
+            const float widenedSide = side * width;
             xL = (mid + widenedSide) * panLeft;
             xR = (mid - widenedSide) * panRight;
         }
 
-        // Utility is the final level trim for every full-chain role. Drum Bus
-        // remains intentionally independent and bypasses Utility + Limiter.
-        if (!drumBusActive)
-        {
-            xL *= utilityLinear;
-            if (right != nullptr) xR *= utilityLinear;
-
-            // Linked stereo peak control. Include the midpoint between adjacent
-            // samples as a lightweight inter-sample peak estimate; this is not
-            // a standards-certified oversampled true-peak meter.
-            float estimatedPeak = std::abs(xL);
-            if (right != nullptr)
-                estimatedPeak = juce::jmax(estimatedPeak, std::abs(xR));
-            estimatedPeak = juce::jmax(estimatedPeak,
-                std::abs(0.5f * (limiterPreviousSample[0] + xL)));
-            if (right != nullptr)
-                estimatedPeak = juce::jmax(estimatedPeak,
-                    std::abs(0.5f * (limiterPreviousSample[1] + xR)));
-
-            const float safePeak = std::isfinite(estimatedPeak) ? estimatedPeak : 0.0f;
-            const float targetGain = safePeak > ceiling
-                ? ceiling / juce::jmax(1.0e-9f, safePeak) : 1.0f;
-            if (targetGain < limiterGain[0])
-                limiterGain[0] = targetGain; // immediate attack, no added latency
-            else
-                limiterGain[0] = limiterReleaseCoeff * limiterGain[0]
-                    + (1.0f - limiterReleaseCoeff) * targetGain;
-            limiterGain[0] = juce::jlimit(0.0f, 1.0f, limiterGain[0]);
-            limiterGain[1] = limiterGain[0];
-
-            const float limitGR = -juce::Decibels::gainToDecibels(
-                juce::jmax(1.0e-6f, limiterGain[0]), -90.0f);
-            maxLimitReduction = juce::jmax(maxLimitReduction, limitGR);
-
-            xL *= limiterGain[0];
-            if (right != nullptr) xR *= limiterGain[0];
-            limiterPreviousSample[0] = xL;
-            limiterPreviousSample[1] = right != nullptr ? xR : xL;
-        }
-
-        if (!std::isfinite(xL)) xL = 0.0f;
-        if (right != nullptr && !std::isfinite(xR)) xR = 0.0f;
         left[n] = xL;
         if (right != nullptr) right[n] = xR;
     }
