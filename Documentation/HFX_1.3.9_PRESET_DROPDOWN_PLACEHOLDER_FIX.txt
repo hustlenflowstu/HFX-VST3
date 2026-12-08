@@ -1,0 +1,15 @@
+HFX 1.3.9 — PRESET DROPDOWN PLACEHOLDER FIX
+
+Based on the user's uploaded HFX 1.3.8 source ZIP.
+
+Fix:
+- When no preset is selected (ID 0), restore the role-specific ComboBox title after resetting the selection.
+- The preset dropdown displays "<CURRENT ROLE> PRESETS" until an actual preset is selected.
+- Examples: KICK PRESETS, SNARE PRESETS, MAIN VOCAL PRESETS, 808 / BASS PRESETS.
+- Selecting a real preset continues to show its actual preset name.
+- No audio parameter values are changed by this UI-only fix.
+- Factory-default first-insertion behaviour and explicit preset/AutoMix saving are retained.
+
+Validation:
+- ZIP integrity and basic source delimiter checks performed.
+- Not compiled or tested in a DAW.

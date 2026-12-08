@@ -111,3 +111,7 @@ See Documentation/HFX_1.3.7_DRUM_BUS_AUTOMIX_TRACK_LOCK.txt for this release's c
 
 LATEST SOURCE UPDATE: HFX 1.3.8
 See Documentation/HFX_1.3.8_INSTANCE_DEFAULT_PRESET_LOCK.txt for the default-instance and explicit preset/AutoMix lock behaviour.
+
+
+LATEST SOURCE UPDATE: HFX 1.3.9
+See Documentation/HFX_1.3.9_PRESET_DROPDOWN_PLACEHOLDER_FIX.txt for the preset dropdown title fix.

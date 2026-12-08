@@ -528,6 +528,11 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     // onChange here: opening the plugin must never apply a different preset.
     const bool hasSavedRoleState = processor.restoreRoleSnapshot(activeRoleStateKey);
     int savedPreset = processor.getRolePresetId(activeRoleStateKey);
+    const auto setPresetPlaceholder = [this]()
+    {
+        // Keep the role-specific title visible while no actual preset is selected.
+        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
+    };
 
     if (!hasSavedRoleState)
     {
@@ -553,6 +558,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 
         // Keep the active Track Mode, Stem Role and Bypass selection intact.
         presetBox.setSelectedId(0, juce::dontSendNotification);
+        setPresetPlaceholder();
         savedPreset = 0;
     }
     else
@@ -560,6 +566,9 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
         // Restore the preset that belongs to this plugin instance and role.
         presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
     }
+
+    if (savedPreset <= 0)
+        setPresetPlaceholder();
 
     rebuildAttachments();
     updateTabVisibility();
