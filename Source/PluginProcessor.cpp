@@ -232,6 +232,7 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     for (auto& filter : drumBoomFilters) filter.reset();
     compEnvelope = { 0.0f, 0.0f };
     limiterGain = { 1.0f, 1.0f };
+    limiterPreviousSample = { 0.0f, 0.0f };
     lowState = { 0.0f, 0.0f };
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
@@ -396,8 +397,15 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
     const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * safeSampleRate));
     const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * safeSampleRate));
-    const float limiterReleaseCoeff = std::exp(-1.0f / (0.001f * pLimitRelease->load(std::memory_order_relaxed) * (float)sampleRateHz));
-    const float ceiling = juce::Decibels::decibelsToGain(pCeiling->load(std::memory_order_relaxed));
+    const float limiterReleaseMs = pLimitRelease != nullptr
+        ? juce::jlimit(10.0f, 500.0f, pLimitRelease->load(std::memory_order_relaxed)) : 80.0f;
+    const float limiterReleaseCoeff = std::exp(-1.0f / (0.001f * limiterReleaseMs * safeSampleRate));
+    const float ceilingDb = pCeiling != nullptr
+        ? juce::jlimit(-12.0f, 0.0f, pCeiling->load(std::memory_order_relaxed)) : -1.0f;
+    const float ceiling = juce::Decibels::decibelsToGain(ceilingDb);
+    const float utilityGainDb = pUtilityGain != nullptr
+        ? juce::jlimit(-24.0f, 24.0f, pUtilityGain->load(std::memory_order_relaxed)) : 0.0f;
+    const float utilityLinear = juce::Decibels::decibelsToGain(utilityGainDb);
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
     const float transientCoeff = std::exp(-1.0f / (0.002f * (float)sampleRateHz));
     const float toneCoeff = std::exp(-1.0f / (0.001f * 2.0f * (float)sampleRateHz));
@@ -418,7 +426,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int currentStemRole = (int)std::round(pStemRole->load(std::memory_order_relaxed));
     const bool beatMode = pTrackMode->load(std::memory_order_relaxed) >= 0.5f;
     const bool drumBusActive = beatMode && currentStemRole < 6;
-    const bool bassOrMelodyMode = beatMode && (currentStemRole == 6 || currentStemRole == 7);
     if (drumBusActive)
     {
         const float dampHz = pDrumDamp != nullptr ? pDrumDamp->load(std::memory_order_relaxed) : 9200.0f;
@@ -561,23 +568,8 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             xL = saturate(xL, 0);
             if (right != nullptr) xR = saturate(xR, 1);
 
-            if (!bassOrMelodyMode)
-            {
-                const float utilityGainDb = pUtilityGain != nullptr ? pUtilityGain->load(std::memory_order_relaxed) : 0.0f;
-                const float utilityLinear = juce::Decibels::decibelsToGain(utilityGainDb);
-                xL *= utilityLinear;
-                if (right != nullptr) xR *= utilityLinear;
-
-                const float peak = right != nullptr ? juce::jmax(std::abs(xL), std::abs(xR)) : std::abs(xL);
-                const float targetGain = peak > ceiling ? ceiling / juce::jmax(1.0e-9f, peak) : 1.0f;
-                if (targetGain < limiterGain[0]) limiterGain[0] = targetGain;
-                else limiterGain[0] = limiterReleaseCoeff * limiterGain[0] + (1.0f - limiterReleaseCoeff) * targetGain;
-                limiterGain[1] = limiterGain[0];
-                const float limitGR = -juce::Decibels::gainToDecibels(limiterGain[0], -90.0f);
-                maxLimitReduction = juce::jmax(maxLimitReduction, limitGR);
-                xL *= limiterGain[0];
-                if (right != nullptr) xR *= limiterGain[0];
-            }
+            // Utility gain and final output limiting are applied after stereo
+            // imaging so width/pan cannot create peaks beyond the ceiling.
         }
 
         if (right != nullptr)
@@ -596,6 +588,48 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             xR = (mid - widenedSide) * panRight;
         }
 
+        // Utility is the final level trim for every full-chain role. Drum Bus
+        // remains intentionally independent and bypasses Utility + Limiter.
+        if (!drumBusActive)
+        {
+            xL *= utilityLinear;
+            if (right != nullptr) xR *= utilityLinear;
+
+            // Linked stereo peak control. Include the midpoint between adjacent
+            // samples as a lightweight inter-sample peak estimate; this is not
+            // a standards-certified oversampled true-peak meter.
+            float estimatedPeak = std::abs(xL);
+            if (right != nullptr)
+                estimatedPeak = juce::jmax(estimatedPeak, std::abs(xR));
+            estimatedPeak = juce::jmax(estimatedPeak,
+                std::abs(0.5f * (limiterPreviousSample[0] + xL)));
+            if (right != nullptr)
+                estimatedPeak = juce::jmax(estimatedPeak,
+                    std::abs(0.5f * (limiterPreviousSample[1] + xR)));
+
+            const float safePeak = std::isfinite(estimatedPeak) ? estimatedPeak : 0.0f;
+            const float targetGain = safePeak > ceiling
+                ? ceiling / juce::jmax(1.0e-9f, safePeak) : 1.0f;
+            if (targetGain < limiterGain[0])
+                limiterGain[0] = targetGain; // immediate attack, no added latency
+            else
+                limiterGain[0] = limiterReleaseCoeff * limiterGain[0]
+                    + (1.0f - limiterReleaseCoeff) * targetGain;
+            limiterGain[0] = juce::jlimit(0.0f, 1.0f, limiterGain[0]);
+            limiterGain[1] = limiterGain[0];
+
+            const float limitGR = -juce::Decibels::gainToDecibels(
+                juce::jmax(1.0e-6f, limiterGain[0]), -90.0f);
+            maxLimitReduction = juce::jmax(maxLimitReduction, limitGR);
+
+            xL *= limiterGain[0];
+            if (right != nullptr) xR *= limiterGain[0];
+            limiterPreviousSample[0] = xL;
+            limiterPreviousSample[1] = right != nullptr ? xR : xL;
+        }
+
+        if (!std::isfinite(xL)) xL = 0.0f;
+        if (right != nullptr && !std::isfinite(xR)) xR = 0.0f;
         left[n] = xL;
         if (right != nullptr) right[n] = xR;
     }

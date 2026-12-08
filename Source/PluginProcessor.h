@@ -101,6 +101,7 @@ private:
     std::array<std::atomic<float>*, 5> pEqBandDynamic {};
     std::array<float, 2> compEnvelope { 0.0f, 0.0f };
     std::array<float, 2> limiterGain { 1.0f, 1.0f };
+    std::array<float, 2> limiterPreviousSample { 0.0f, 0.0f };
     std::array<float, 2> transientEnvelope { 0.0f, 0.0f };
     std::array<float, 2> toneLowState { 0.0f, 0.0f };
     std::array<float, 2> saturatorPreviousInput { 0.0f, 0.0f };
