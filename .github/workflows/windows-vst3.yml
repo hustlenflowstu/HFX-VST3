@@ -31,5 +31,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HFX-Setup-Windows-x64
-          path: installer_output/HFX_Setup_1.3.6_x64.exe
+          path: installer_output/HFX_Setup_1.3.7_x64.exe
           if-no-files-found: error
