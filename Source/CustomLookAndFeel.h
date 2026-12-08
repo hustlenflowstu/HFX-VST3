@@ -3,13 +3,17 @@
 
 namespace HFXColours
 {
-    static const juce::Colour bg      { 0xff0b0b0d };
-    static const juce::Colour panel   { 0xff141418 };
-    static const juce::Colour panel2  { 0xff101014 };
-    static const juce::Colour grid    { 0xff29292f };
-    static const juce::Colour orange  { 0xffff6b00 };
-    static const juce::Colour white   { 0xffeeeeef };
-    static const juce::Colour muted   { 0xff85858d };
+    // HFX Dark Industrial design tokens.
+    static const juce::Colour bg          { 0xff09090b };
+    static const juce::Colour panel       { 0xff121216 };
+    static const juce::Colour panel2      { 0xff19191f };
+    static const juce::Colour panelRaised { 0xff202027 };
+    static const juce::Colour grid        { 0xff292930 };
+    static const juce::Colour orange      { 0xffff6b00 };
+    static const juce::Colour orangeHot   { 0xffff8a24 };
+    static const juce::Colour white       { 0xfff4f4f5 };
+    static const juce::Colour muted       { 0xff85858f };
+    static const juce::Colour dim         { 0xff55555f };
 }
 
 class HFXLookAndFeel final : public juce::LookAndFeel_V4

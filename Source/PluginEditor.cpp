@@ -1586,34 +1586,67 @@ void HFXAudioProcessorEditor::timerCallback()
 void HFXAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(HFXColours::bg);
+
+    // Low-contrast industrial grid texture in the outer frame.
+    g.setColour(HFXColours::grid.withAlpha(0.18f));
+    for (int x = 16; x < getWidth(); x += 32)
+        g.drawVerticalLine(x, 0.0f, (float)getHeight());
+    for (int y = 16; y < getHeight(); y += 32)
+        g.drawHorizontalLine(y, 0.0f, (float)getWidth());
+
+    auto header = getLocalBounds().toFloat().reduced(16.0f).withHeight(66.0f);
+    g.setColour(HFXColours::panel);
+    g.fillRoundedRectangle(header, 10.0f);
+    g.setColour(HFXColours::grid);
+    g.drawRoundedRectangle(header, 10.0f, 1.0f);
+
     auto main = getLocalBounds().toFloat().reduced(16.0f);
-    g.setColour(HFXColours::panel); g.fillRoundedRectangle(main.withTrimmedTop(90.0f), 12.0f);
-    g.setColour(HFXColours::grid); g.drawRoundedRectangle(main.withTrimmedTop(90.0f), 12.0f, 1.0f);
+    auto workspace = main.withTrimmedTop(90.0f);
+    g.setColour(HFXColours::panel);
+    g.fillRoundedRectangle(workspace, 12.0f);
+    g.setColour(HFXColours::grid);
+    g.drawRoundedRectangle(workspace, 12.0f, 1.0f);
 
-    const juce::String titles[] { "EQ  /  PRECISION FREQUENCY SHAPING", "COMPRESSOR  /  DYNAMIC CONTROL", "SATURATOR  /  HARMONIC COLOR", "PAN & WIDTH  /  STEREO FIELD", "LIMITER  /  PEAK CONTROL", "UTILITY  /  OUTPUT GAIN", "DRUM BUS  /  DRIVE, DAMP & BOOM" };
-    g.setColour(HFXColours::orange); g.setFont(juce::Font(12.0f, juce::Font::bold));
-    g.drawText(titles[activeTab], 32, 155, 760, 22, juce::Justification::left);
+    // Small orange identity marker and clean module heading.
+    g.setColour(HFXColours::orange);
+    g.fillRoundedRectangle(22.0f, 108.0f, 3.0f, 28.0f, 1.5f);
+    const juce::String titles[] {
+        "EQ  /  PRECISION FREQUENCY SHAPING",
+        "COMPRESSOR  /  DYNAMIC CONTROL",
+        "SATURATOR  /  HARMONIC COLOR",
+        "PAN & WIDTH  /  STEREO FIELD",
+        "LIMITER  /  PEAK CONTROL",
+        "UTILITY  /  OUTPUT GAIN",
+        "DRUM BUS  /  DRIVE, DAMP & BOOM"
+    };
+    g.setColour(HFXColours::white);
+    g.setFont(juce::Font(13.0f, juce::Font::bold));
+    g.drawText(titles[activeTab], 34, 108, 760, 28, juce::Justification::centredLeft);
 
-    // Soft multi-pass text glow for the HFX / HF identity.
+    // HFX wordmark: restrained glow, crisp foreground lettering.
     g.setFont(juce::Font(42.0f, juce::Font::bold));
-    for (int pass = 12; pass >= 1; --pass)
-    {
-        g.setColour(HFXColours::orange.withAlpha(0.035f * (float)(13 - pass)));
-        g.drawText("HFX", 22 - pass, 13 - pass, 120 + pass * 2, 58 + pass * 2, juce::Justification::left);
-    }
-    for (int pass = 12; pass >= 1; --pass)
-    { g.setColour(HFXColours::orange.withAlpha(0.035f * (float)(13 - pass))); g.setFont(juce::Font(34.0f, juce::Font::bold)); g.drawText("HF", 28 - pass, getHeight() - 105 - pass, 62 + pass * 2, 48 + pass * 2, juce::Justification::centred); }
-    g.setColour(HFXColours::orange); g.setFont(juce::Font(34.0f, juce::Font::bold)); g.drawText("HF", 28, getHeight() - 105, 62, 48, juce::Justification::centred);
+    g.setColour(HFXColours::orange.withAlpha(0.12f));
+    g.drawText("HFX", 24, 12, 150, 54, juce::Justification::centredLeft);
+    g.setColour(HFXColours::orange);
+    g.drawText("HFX", 22, 10, 150, 54, juce::Justification::centredLeft);
+    g.setColour(HFXColours::muted);
+    g.setFont(juce::Font(8.5f, juce::Font::bold));
+    g.drawText("HUSTLE N FLOW EFFECT", 26, 58, 190, 12, juce::Justification::left);
 
-
+    // Dedicated output meter rail.
     const int mx = getWidth() - 76;
-    g.setColour(HFXColours::panel2); g.fillRoundedRectangle((float)mx, 205.0f, 18.0f, 280.0f, 5.0f); g.fillRoundedRectangle((float)mx + 26.0f, 205.0f, 18.0f, 280.0f, 5.0f);
+    g.setColour(HFXColours::panel2);
+    g.fillRoundedRectangle((float)mx, 205.0f, 18.0f, 280.0f, 5.0f);
+    g.fillRoundedRectangle((float)mx + 26.0f, 205.0f, 18.0f, 280.0f, 5.0f);
     const float left = juce::jlimit(0.0f, 1.0f, (processor.leftPeakDb() + 60.0f) / 60.0f);
     const float right = juce::jlimit(0.0f, 1.0f, (processor.rightPeakDb() + 60.0f) / 60.0f);
-    g.setColour(HFXColours::orange); g.fillRoundedRectangle((float)mx + 2.0f, 483.0f - left * 276.0f, 14.0f, left * 276.0f, 3.0f); g.fillRoundedRectangle((float)mx + 28.0f, 483.0f - right * 276.0f, 14.0f, right * 276.0f, 3.0f);
-    g.setColour(HFXColours::muted); g.setFont(10.0f); g.drawText("L", mx, 490, 18, 14, juce::Justification::centred); g.drawText("R", mx + 26, 490, 18, 14, juce::Justification::centred);
-
-
+    g.setColour(HFXColours::orange);
+    g.fillRoundedRectangle((float)mx + 2.0f, 483.0f - left * 276.0f, 14.0f, left * 276.0f, 3.0f);
+    g.fillRoundedRectangle((float)mx + 28.0f, 483.0f - right * 276.0f, 14.0f, right * 276.0f, 3.0f);
+    g.setColour(HFXColours::muted);
+    g.setFont(juce::Font(10.0f, juce::Font::bold));
+    g.drawText("L", mx, 490, 18, 14, juce::Justification::centred);
+    g.drawText("R", mx + 26, 490, 18, 14, juce::Justification::centred);
 }
 
 void HFXAudioProcessorEditor::resized()

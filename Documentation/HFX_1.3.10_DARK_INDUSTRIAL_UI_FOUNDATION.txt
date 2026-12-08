@@ -1,0 +1,25 @@
+HFX 1.3.10 — DARK INDUSTRIAL UI FOUNDATION
+
+Based on the user-uploaded HFX source ZIP dated 2026-12-08 12:09.
+
+Scope:
+- Phase 1 of the full Dark Industrial UI redesign.
+- Updated shared HFX colour tokens: deep black, graphite panels, subtle borders, orange active states, white and muted text.
+- Refined rotary knob rendering with machined/recessed appearance and controlled orange arc.
+- Refined button rendering with restrained active state and clearer hover/disabled states.
+- Refined ComboBox rendering and popup menu colour theme.
+- Added low-contrast background grid and cleaner header/workspace surfaces.
+- Refined HFX wordmark and module heading treatment.
+- Preserved existing editor layout geometry and all control bounds in this phase.
+
+Explicitly preserved:
+- PluginProcessor.cpp and PluginProcessor.h DSP and parameter implementation.
+- Parameter IDs, preset definitions and preset application.
+- AutoMix analysis/application and role snapshot logic.
+- Existing module navigation and audio processing.
+- Existing spectrum visualiser processing/data sources.
+
+Validation:
+- ZIP integrity and basic source delimiter checks performed.
+- Not compiled, not installed and not tested in Ableton Live or Bitwig.
+- This is the visual foundation milestone, not the completed full seven-module redesign.

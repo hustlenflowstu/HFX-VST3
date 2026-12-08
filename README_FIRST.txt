@@ -115,3 +115,7 @@ See Documentation/HFX_1.3.8_INSTANCE_DEFAULT_PRESET_LOCK.txt for the default-ins
 
 LATEST SOURCE UPDATE: HFX 1.3.9
 See Documentation/HFX_1.3.9_PRESET_DROPDOWN_PLACEHOLDER_FIX.txt for the preset dropdown title fix.
+
+
+LATEST UI UPDATE: HFX 1.3.10
+Phase 1 Dark Industrial visual foundation. See Documentation/HFX_1.3.10_DARK_INDUSTRIAL_UI_FOUNDATION.txt.
