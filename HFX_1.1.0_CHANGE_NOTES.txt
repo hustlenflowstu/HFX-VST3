@@ -1,0 +1,32 @@
+HFX VST3 - VERSION 1.1.0
+STANDARD EQ & COMPRESSOR MAINTENANCE RELEASE
+
+SCOPE
+- Preserve the existing interface, controls, parameter IDs, preset names and preset values.
+- No new EQ or compressor controls were added.
+
+EQ DSP FIXES
+1. Corrected the audio path to process all four configured biquad stages for every EQ band.
+   - 48 dB/oct low-cut and high-cut filters now run all four cascaded 12 dB stages.
+   - Single-stage bell, shelf, notch and 12 dB cut filters retain their existing response;
+     unused stages are configured as unity.
+2. Corrected the EQ response graph calculation to use the band's actual stored filter type.
+   - The graph now calculates the same filter shape as the audio path.
+   - Four-stage cut filter response is included in the graph.
+
+COMPRESSOR MAINTENANCE
+1. Added safe clamping for attack/release time constants and sample-rate calculation.
+2. Added finite/non-negative protection to the linked detector power before envelope tracking.
+3. Preserved the existing controls, detector design, ratio behaviour and 6 dB soft knee.
+
+NOT CHANGED
+- PluginEditor.cpp and PluginEditor.h (interface unchanged).
+- Existing preset definitions and preset values.
+- Existing parameter IDs and serialized parameter layout.
+- Existing role and track-mode behaviour.
+
+VALIDATION
+- Source-level consistency checks and ZIP integrity check completed.
+- A compiled VST3 and DAW audio test have not been completed in this environment.
+- Build with the included Windows build script or GitHub Actions workflow, then audition
+  48 dB/oct cuts and compare the EQ graph with the audible result.

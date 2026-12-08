@@ -387,8 +387,13 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float tone = pTone->load(std::memory_order_relaxed);
     const float thresholdDb = pThreshold->load(std::memory_order_relaxed);
     const float ratio = juce::jmax(1.0f, pRatio->load(std::memory_order_relaxed));
-    const float attackCoeff = std::exp(-1.0f / (0.001f * pAttack->load(std::memory_order_relaxed) * (float)sampleRateHz));
-    const float releaseCoeff = std::exp(-1.0f / (0.001f * pRelease->load(std::memory_order_relaxed) * (float)sampleRateHz));
+    // Guard time constants against invalid host state while retaining the
+    // existing parameter ranges and fixed 6 dB soft-knee character.
+    const float attackMs = juce::jlimit(0.1f, 100.0f, pAttack->load(std::memory_order_relaxed));
+    const float releaseMs = juce::jlimit(5.0f, 500.0f, pRelease->load(std::memory_order_relaxed));
+    const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
+    const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * safeSampleRate));
+    const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * safeSampleRate));
     const float limiterReleaseCoeff = std::exp(-1.0f / (0.001f * pLimitRelease->load(std::memory_order_relaxed) * (float)sampleRateHz));
     const float ceiling = juce::Decibels::decibelsToGain(pCeiling->load(std::memory_order_relaxed));
     const float transientAmount = pTransient != nullptr ? pTransient->load(std::memory_order_relaxed) : 0.0f;
@@ -441,9 +446,15 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         {
             for (int band = 0; band < 5; ++band)
             {
-                xL = eq[0][(size_t)band][0].process(xL);
-                if (right != nullptr)
-                    xR = eq[1][(size_t)band][0].process(xR);
+                // Run all configured stages. Bell/shelf/notch/12 dB filters
+                // have unity stages after stage 0; 48 dB cuts use all four
+                // cascaded biquads (4 x 12 dB/oct).
+                for (int stage = 0; stage < 4; ++stage)
+                {
+                    xL = eq[0][(size_t)band][(size_t)stage].process(xL);
+                    if (right != nullptr)
+                        xR = eq[1][(size_t)band][(size_t)stage].process(xR);
+                }
             }
         }
 
@@ -467,6 +478,9 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             // saturation, Utility gain and peak limiting.
             float detectorPower = right != nullptr
                 ? 0.5f * (xL * xL + xR * xR) : xL * xL;
+            if (!std::isfinite(detectorPower))
+                detectorPower = 0.0f;
+            detectorPower = juce::jmax(0.0f, detectorPower);
             const float compCoeff = detectorPower > compEnvelope[0] ? attackCoeff : releaseCoeff;
             compEnvelope[0] = compCoeff * compEnvelope[0] + (1.0f - compCoeff) * detectorPower;
             compEnvelope[1] = compEnvelope[0];
@@ -665,14 +679,19 @@ float HFXAudioProcessor::eqResponseDbAt(float frequencyHz) const noexcept
     float totalGain = 1.0f;
     for (int band = 0; band < 5; ++band)
     {
-        Biquad responseFilter;
-        responseFilter.setPeak(sampleRateHz,
-            pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed),
-            eqBandQ(band),
-            pEqBandGain[(size_t)band]->load(std::memory_order_relaxed)
+        const float bandFrequency = pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed);
+        const float bandGain = pEqBandGain[(size_t)band]->load(std::memory_order_relaxed)
             - (pEqBandDynamic[(size_t)band] != nullptr
-                ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed) * eqDynamicDetector.load(std::memory_order_relaxed) : 0.0f));
-        totalGain *= responseFilter.magnitudeAt(sampleRateHz, frequencyHz);
+                ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed) * eqDynamicDetector.load(std::memory_order_relaxed) : 0.0f);
+        const int filterType = pEqBandType[(size_t)band] != nullptr
+            ? juce::jlimit(0, 7, (int)std::round(pEqBandType[(size_t)band]->load(std::memory_order_relaxed))) : 3;
+        const int stageCount = (filterType == 0 || filterType == 7) ? 4 : 1;
+        for (int stage = 0; stage < stageCount; ++stage)
+        {
+            Biquad responseFilter;
+            responseFilter.setFilter(sampleRateHz, bandFrequency, eqBandQ(band), bandGain, filterType);
+            totalGain *= responseFilter.magnitudeAt(sampleRateHz, frequencyHz);
+        }
     }
     return juce::Decibels::gainToDecibels(totalGain, -60.0f);
 }

@@ -345,7 +345,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(logo);
     logo.setVisible(false); // logo is rendered with the multi-pass glow in paint()
 
-    trackMode.addItem("VOCAL", 1);
+    trackMode.addItem("MAIN VOCAL", 1);
     trackMode.addItem("BEAT", 2);
     if (auto* modeValue = processor.state().getRawParameterValue("trackMode"))
         trackMode.setSelectedId((int) std::round(modeValue->load()) + 1, juce::dontSendNotification);

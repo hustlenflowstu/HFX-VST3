@@ -93,8 +93,9 @@ private:
     std::atomic<int> eqSoloBand { -1 };
     std::array<std::atomic<float>*, 5> pEqBandFreq {};
     std::array<std::atomic<float>*, 5> pEqBandGain {};
-    // Legacy filter-type parameters remain registered for old sessions, but the EQ
-    // now uses five fixed bell bands and exposes no filter selector.
+    // Filter-type parameters remain registered for preset/session compatibility.
+    // The editor keeps the existing simplified EQ controls; the DSP honors the
+    // stored filter shape, including cascaded 48 dB/oct cut filters.
     std::array<std::atomic<float>*, 5> pEqBandType {};
     std::array<std::atomic<float>*, 5> pEqBandQ {};
     std::array<std::atomic<float>*, 5> pEqBandDynamic {};
