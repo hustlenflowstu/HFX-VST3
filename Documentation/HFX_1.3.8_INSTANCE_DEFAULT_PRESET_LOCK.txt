@@ -1,0 +1,22 @@
+HFX 1.3.8 — INSTANCE DEFAULT & EXPLICIT PRESET/AUTOMIX LOCK
+
+Based on the user's uploaded HFX 1.3.7 source ZIP.
+
+Requested behaviour:
+- Every newly inserted HFX plugin instance starts at factory/default parameter values.
+- No guide preset or previous mix is automatically loaded when the plugin is first inserted.
+- The preset selector starts with no selected preset.
+- A role with no saved state resets to factory parameter defaults instead of inheriting another role's active mix.
+- When the user explicitly selects a preset, that preset and its parameter values are saved to the current plugin instance/role.
+- When the user explicitly runs AutoMix, its resulting preset and adjustments are saved to the current plugin instance/role.
+- Existing snapshot restore preserves the chosen preset and mix when the project is saved/reopened or the user switches roles.
+- Track Mode, Stem Role and Bypass are retained while resetting audio parameters to defaults.
+
+Preserved:
+- Existing DSP, Drum Bus, AutoMix analysis and UI design.
+- Existing parameter IDs and preset definitions.
+- Existing GitHub Actions wildcard artifact path.
+
+Validation:
+- ZIP integrity and basic source delimiter checks performed.
+- Not compiled or DAW-tested in this environment.

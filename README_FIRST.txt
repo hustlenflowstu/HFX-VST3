@@ -107,3 +107,7 @@ The installation wizard includes HFX-branded artwork. Users can still choose the
 
 LATEST SOURCE UPDATE: HFX 1.3.7
 See Documentation/HFX_1.3.7_DRUM_BUS_AUTOMIX_TRACK_LOCK.txt for this release's changes.
+
+
+LATEST SOURCE UPDATE: HFX 1.3.8
+See Documentation/HFX_1.3.8_INSTANCE_DEFAULT_PRESET_LOCK.txt for the default-instance and explicit preset/AutoMix lock behaviour.

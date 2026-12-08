@@ -531,18 +531,33 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 
     if (!hasSavedRoleState)
     {
-        // A track with no snapshot must not inherit the previous track's audio
-        // settings. Give it the first preset in its own role category instead.
-        const int selectedRole = juce::jmax(1, stemRole.getSelectedId());
-        savedPreset = (selectedRole - 1) * 10 + 1;
-        savedPreset = juce::jlimit(1, trackMode.getSelectedId() == 2 ? 80 : 40, savedPreset);
-        presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
-        applyPreset(savedPreset); // creates an independent initial snapshot
+        // A newly inserted HFX instance (or a role never configured in this
+        // instance) must start from the plugin's factory parameter defaults.
+        // Do not silently load a guide preset or inherit another role's mix.
+        static const char* const resettableParameterIds[] {
+            "eqFreq", "eqGain", "eqQ",
+            "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0", "eqBandType0",
+            "eqBandFreq1", "eqBandGain1", "eqBandQ1", "eqBandDynamic1", "eqBandType1",
+            "eqBandFreq2", "eqBandGain2", "eqBandQ2", "eqBandDynamic2", "eqBandType2",
+            "eqBandFreq3", "eqBandGain3", "eqBandQ3", "eqBandDynamic3", "eqBandType3",
+            "eqBandFreq4", "eqBandGain4", "eqBandQ4", "eqBandDynamic4", "eqBandType4",
+            "threshold", "ratio", "attack", "release",
+            "drive", "tone", "warmth", "satMix",
+            "width", "pan", "leftPan", "rightPan", "monoFreq", "haasMs",
+            "transient", "inputGain", "utilityGain", "ceiling", "limitRelease",
+            "drumDrive", "drumDamp", "drumBoom"
+        };
+        for (const auto* parameterId : resettableParameterIds)
+            if (auto* parameter = processor.state().getParameter(parameterId))
+                parameter->setValueNotifyingHost(parameter->getDefaultValue());
+
+        // Keep the active Track Mode, Stem Role and Bypass selection intact.
+        presetBox.setSelectedId(0, juce::dontSendNotification);
+        savedPreset = 0;
     }
     else
     {
-        // Always restore the selector, including ID 0. Otherwise a track with
-        // no saved preset can visually inherit the previous track's selection.
+        // Restore the preset that belongs to this plugin instance and role.
         presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
     }
 
