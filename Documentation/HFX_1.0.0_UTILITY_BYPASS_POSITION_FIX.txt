@@ -1,0 +1,11 @@
+HFX 1.0.0 — UTILITY TAB BYPASS POSITION FIX
+
+- Preserved the existing original HFX interface and all control placements.
+- Moved only the Bypass button upward by 26 px on the Utility tab.
+- Bypass retains its previous position on every other tab.
+- No DSP, parameter IDs, preset data, AutoMix, routing, or processing behaviour changed.
+- Updated CMake and Windows installer metadata to version 1.0.0.
+
+Validation:
+- Source archive integrity checked.
+- This source package has not been compiled or tested in a DAW as part of this update.

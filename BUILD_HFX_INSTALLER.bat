@@ -25,5 +25,5 @@ if errorlevel 1 (
 )
 echo.
 echo SUCCESS. Your installer is here:
-echo installer_output\HFX_Setup_1.0.0_x64.exe
+echo installer_output\HFX_Setup_1.0.3_x64.exe
 pause
