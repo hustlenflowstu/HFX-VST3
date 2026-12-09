@@ -1,0 +1,13 @@
+HFX 1.0.0 — DRUM BUS BYPASS POSITION & LICENSE VERSION FIX
+
+- Preserved the original HFX UI and all existing control placements.
+- Drum Bus tab now positions the Bypass button 26 px higher, matching the Utility tab.
+- Utility tab positioning remains unchanged.
+- Other tabs retain their existing Bypass position.
+- Updated the End User License Agreement version from 1.0.3 to 1.0.0.
+- No DSP, parameter IDs, presets, AutoMix, routing, or processing behaviour changed.
+- Project and installer version metadata remain at 1.0.0.
+
+Validation:
+- Source archive integrity checked after packaging.
+- This source package has not been compiled or tested in a DAW as part of this update.

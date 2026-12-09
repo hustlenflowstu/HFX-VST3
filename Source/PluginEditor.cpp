@@ -1641,7 +1641,7 @@ void HFXAudioProcessorEditor::resized()
     const int utilityY = (activeTab == 5 || activeTab == 6) ? getHeight() - 112 : graphBottom + 8;
     // Utility tab: lift Bypass slightly so it clears the lower-left HFX mark.
     // Keep the original position on every other tab and preserve all control sizing.
-    const int bypassY = (activeTab == 5) ? utilityY - 26 : utilityY;
+    const int bypassY = (activeTab == 5 || activeTab == 6) ? utilityY - 26 : utilityY;
     bypass.setBounds(30, bypassY, 82, 22);
     eqSoloButton.setBounds(120, utilityY, 142, 22);
     eqSoloButton.setVisible(activeTab == 0);
