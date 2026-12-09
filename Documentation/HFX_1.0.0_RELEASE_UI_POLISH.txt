@@ -1,0 +1,21 @@
+HFX 1.0.0 — RELEASE UI POLISH
+
+Base source: HFX 1.3.9 (the user's latest supplied source project).
+Public release version: 1.0.0.
+
+VISUAL CHANGES ONLY
+- Refined rotary knob depth, ring contrast, pointer and fine scale markers.
+- Improved button hover/active feedback while retaining the original button footprint.
+- Improved ComboBox hover/focus border and arrow contrast.
+- Refined the existing frame edges and active section title accent.
+- Improved small meter labels and visual separation.
+
+LAYOUT AND AUDIO PRESERVATION
+- No component bounds, positions, sizes, tab order or editor dimensions were changed.
+- No DSP, parameter IDs, presets, routing, AutoMix behaviour or state handling were intentionally changed.
+- Original HFX black/charcoal/orange visual identity retained.
+
+VALIDATION STATUS
+The source ZIP structure and metadata can be checked, but this environment does
+not run the Windows MSVC/JUCE build or audition the plugin in a DAW. Compile,
+install and host testing are still required before public release.

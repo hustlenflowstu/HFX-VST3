@@ -1587,12 +1587,24 @@ void HFXAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(HFXColours::bg);
     auto main = getLocalBounds().toFloat().reduced(16.0f);
-    g.setColour(HFXColours::panel); g.fillRoundedRectangle(main.withTrimmedTop(90.0f), 12.0f);
-    g.setColour(HFXColours::grid); g.drawRoundedRectangle(main.withTrimmedTop(90.0f), 12.0f, 1.0f);
+    const auto contentPanel = main.withTrimmedTop(90.0f);
+    g.setColour(juce::Colour(0xff070709));
+    g.fillRoundedRectangle(main, 13.0f);
+    g.setColour(HFXColours::panel);
+    g.fillRoundedRectangle(contentPanel, 12.0f);
+    g.setColour(HFXColours::grid);
+    g.drawRoundedRectangle(contentPanel, 12.0f, 1.0f);
+    // Fine top and bottom edge accents refine the existing frame; all component bounds stay unchanged.
+    g.setColour(HFXColours::orange.withAlpha(0.48f));
+    g.drawHorizontalLine(89, 24.0f, (float)getWidth() - 24.0f);
+    g.setColour(juce::Colour(0xff3a3a42).withAlpha(0.55f));
+    g.drawHorizontalLine(getHeight() - 18, 28.0f, (float)getWidth() - 28.0f);
 
     const juce::String titles[] { "EQ  /  PRECISION FREQUENCY SHAPING", "COMPRESSOR  /  DYNAMIC CONTROL", "SATURATOR  /  HARMONIC COLOR", "PAN & WIDTH  /  STEREO FIELD", "LIMITER  /  PEAK CONTROL", "UTILITY  /  OUTPUT GAIN", "DRUM BUS  /  DRIVE, DAMP & BOOM" };
+    g.setColour(HFXColours::orange.withAlpha(0.9f));
+    g.fillRoundedRectangle(32.0f, 158.0f, 3.0f, 13.0f, 1.5f);
     g.setColour(HFXColours::orange); g.setFont(juce::Font(12.0f, juce::Font::bold));
-    g.drawText(titles[activeTab], 32, 155, 760, 22, juce::Justification::left);
+    g.drawText(titles[activeTab], 42, 155, 750, 22, juce::Justification::left);
 
     // Soft multi-pass text glow for the HFX / HF identity.
     g.setFont(juce::Font(42.0f, juce::Font::bold));
@@ -1611,7 +1623,11 @@ void HFXAudioProcessorEditor::paint(juce::Graphics& g)
     const float left = juce::jlimit(0.0f, 1.0f, (processor.leftPeakDb() + 60.0f) / 60.0f);
     const float right = juce::jlimit(0.0f, 1.0f, (processor.rightPeakDb() + 60.0f) / 60.0f);
     g.setColour(HFXColours::orange); g.fillRoundedRectangle((float)mx + 2.0f, 483.0f - left * 276.0f, 14.0f, left * 276.0f, 3.0f); g.fillRoundedRectangle((float)mx + 28.0f, 483.0f - right * 276.0f, 14.0f, right * 276.0f, 3.0f);
-    g.setColour(HFXColours::muted); g.setFont(10.0f); g.drawText("L", mx, 490, 18, 14, juce::Justification::centred); g.drawText("R", mx + 26, 490, 18, 14, juce::Justification::centred);
+    g.setColour(HFXColours::muted); g.setFont(juce::Font(10.0f, juce::Font::bold));
+    g.drawText("L", mx, 490, 18, 14, juce::Justification::centred);
+    g.drawText("R", mx + 26, 490, 18, 14, juce::Justification::centred);
+    g.setColour(HFXColours::orange.withAlpha(0.75f));
+    g.drawHorizontalLine(503, mx - 1.0f, (float)mx + 45.0f);
 
 
 }
