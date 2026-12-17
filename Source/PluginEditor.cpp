@@ -272,22 +272,6 @@ void HFXSpectrumView::paint(juce::Graphics& g)
                    r.toNearestInt().reduced(10, 22).withHeight(16),
                    juce::Justification::topRight);
     }
-    else // Limiter: peak history and ceiling line
-    {
-        juce::Path trace;
-        for (int i = 0; i < 256; ++i)
-        {
-            const float x = r.getX() + 10.0f + (r.getWidth() - 20.0f) * (float)i / 255.0f;
-            const float sample = juce::jlimit(-1.0f, 1.0f, processor.waveformAt(i));
-            const float y = r.getCentreY() - sample * (r.getHeight() - 24.0f) * 0.48f;
-            if (i == 0) trace.startNewSubPath(x, y); else trace.lineTo(x, y);
-        }
-        g.setColour(HFXColours::white); g.strokePath(trace, juce::PathStrokeType(1.5f));
-        const float ceiling = juce::Decibels::decibelsToGain(processor.limiterCeilingDb());
-        const float ceilingY = r.getCentreY() - ceiling * (r.getHeight() - 24.0f) * 0.48f;
-        g.setColour(HFXColours::orange); g.drawHorizontalLine((int)ceilingY, r.getX() + 8, r.getRight() - 8);
-        g.setColour(HFXColours::orange); g.drawText("LIVE OUTPUT  |  CEILING " + juce::String(processor.limiterCeilingDb(), 1) + " dB  |  GR " + juce::String(processor.limiterGainReductionDb(), 1) + " dB", r.toNearestInt().reduced(12, 8), juce::Justification::topLeft);
-    }
     else if (displayMode == 7) // De-Esser: live spectrum with selected detection frequency
     {
         juce::Path trace;
@@ -315,6 +299,22 @@ void HFXSpectrumView::paint(juce::Graphics& g)
             + juce::String(processor.deEsserThresholdDb(), 1) + " dB  |  RANGE "
             + juce::String(processor.deEsserRangeDb(), 1) + " dB",
             r.toNearestInt().reduced(12, 8), juce::Justification::topLeft);
+    }
+    else // Limiter: peak history and ceiling line
+    {
+        juce::Path trace;
+        for (int i = 0; i < 256; ++i)
+        {
+            const float x = r.getX() + 10.0f + (r.getWidth() - 20.0f) * (float)i / 255.0f;
+            const float sample = juce::jlimit(-1.0f, 1.0f, processor.waveformAt(i));
+            const float y = r.getCentreY() - sample * (r.getHeight() - 24.0f) * 0.48f;
+            if (i == 0) trace.startNewSubPath(x, y); else trace.lineTo(x, y);
+        }
+        g.setColour(HFXColours::white); g.strokePath(trace, juce::PathStrokeType(1.5f));
+        const float ceiling = juce::Decibels::decibelsToGain(processor.limiterCeilingDb());
+        const float ceilingY = r.getCentreY() - ceiling * (r.getHeight() - 24.0f) * 0.48f;
+        g.setColour(HFXColours::orange); g.drawHorizontalLine((int)ceilingY, r.getX() + 8, r.getRight() - 8);
+        g.setColour(HFXColours::orange); g.drawText("LIVE OUTPUT  |  CEILING " + juce::String(processor.limiterCeilingDb(), 1) + " dB  |  GR " + juce::String(processor.limiterGainReductionDb(), 1) + " dB", r.toNearestInt().reduced(12, 8), juce::Justification::topLeft);
     }
 
 }
