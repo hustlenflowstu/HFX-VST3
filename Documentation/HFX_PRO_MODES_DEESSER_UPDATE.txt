@@ -1,0 +1,67 @@
+HFX PRO MODES + DE-ESSER UPDATE — TEST CANDIDATE
+================================================
+
+Added mode selector choices:
+- VOCAL (existing)
+- BEAT (existing)
+- VOCAL PRO
+- BEAT PRO
+
+VOCAL PRO tabs (9):
+1. COMP — mapped to the existing compressor controls/engine
+2. TONE SHAPE — existing five-band EQ controls/engine
+3. PAN & WIDTH — existing stereo controls/engine
+4. STATIC CLEAN — existing five-band EQ controls/engine
+5. SPIKE CLEAN — existing five-band EQ controls/engine
+6. TONAL CTRL — existing five-band EQ controls/engine
+7. DE-ESSER — dedicated band-limited de-essing controls and DSP
+8. VOCAL DYN — existing dynamic EQ controls/engine
+9. SATURATOR — existing saturation controls/engine
+
+BEAT PRO tabs (6):
+1. COMP — existing compressor controls/engine
+2. TONE SHAPE — existing five-band EQ controls/engine
+3. PAN & WIDTH — existing stereo controls/engine
+4. STATIC CLEAN — existing five-band EQ controls/engine
+5. RESONANCE — existing five-band EQ controls/engine
+6. SATURATOR — existing saturation controls/engine
+
+DE-ESSER
+--------
+- Live spectrum view with selected target-frequency marker.
+- FREQ parameter: 2.5 kHz to 12 kHz, default 6.5 kHz.
+- THRESHOLD parameter: -60 dB to 0 dB, default -24 dB.
+- RANGE parameter: 0 dB to 18 dB, default 6 dB.
+- DSP uses a band-pass detector, smoothed envelope, and split-band attenuation.
+- De-essing is active in VOCAL PRO mode and is bypassed by the global HFX bypass.
+
+STATE / COMPATIBILITY
+---------------------
+- Existing Vocal and Beat modes remain available.
+- Track mode parameter now has four choices; the original first two choice indices
+  remain Vocal=0 and Beat=1 for old sessions.
+- Snapshot storage expanded to 24 role keys so Standard and Pro roles can retain
+  separate snapshots.
+- The Beat Pro mode does not activate the Standard Beat Drum Bus-only path.
+
+KNOWN LIMITATION — IMPORTANT
+----------------------------
+The additional Pro tabs are currently separate UI workspaces, but several of them
+reuse the existing shared five-band EQ, compressor, stereo, and saturation parameter
+banks/processing engines. Static Clean, Spike Clean, Tonal Control, Resonance and
+Tone Shape are therefore not yet independent serial EQ instances with separate
+parameter snapshots and separate DSP stages. The dedicated De-Esser is independently
+parameterized and has its own band-limited DSP stage. Do not describe this candidate
+as a fully independent multi-module Pro signal chain until those module banks and
+serial DSP stages are implemented.
+
+BUILD / TEST
+------------
+- Open with CMake and JUCE 8.0.6 in Visual Studio 2022 x64.
+- Build the HFX VST3 target.
+- Test all four mode choices and confirm Standard Vocal/Beat sessions still load.
+- In Vocal Pro, play a vocal with strong S/T sounds and sweep FREQ from 4–10 kHz.
+- Lower THRESHOLD until reduction begins; use RANGE to cap the amount of attenuation.
+- Confirm De-Esser is inactive in Standard Vocal, Beat and Beat Pro.
+- This environment did not complete JUCE FetchContent configuration, so this source
+  candidate has not been compiled or tested in a DAW here.

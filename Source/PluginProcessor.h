@@ -62,6 +62,9 @@ public:
     float scopeYAt(int index) const noexcept;
     float polarLevelAt(int index) const noexcept;
     float compressorThresholdDb() const noexcept { return pThreshold->load(); }
+    float deEsserFrequencyHz() const noexcept { return pDeEssFreq != nullptr ? pDeEssFreq->load() : 6500.0f; }
+    float deEsserThresholdDb() const noexcept { return pDeEssThreshold != nullptr ? pDeEssThreshold->load() : -24.0f; }
+    float deEsserRangeDb() const noexcept { return pDeEssRange != nullptr ? pDeEssRange->load() : 6.0f; }
     float compressorRatio() const noexcept { return pRatio->load(); }
     float saturationDriveDb() const noexcept { return pDrive->load(); }
     float limiterCeilingDb() const noexcept { return pCeiling->load(); }
@@ -141,6 +144,11 @@ private:
     std::atomic<float>* pDrumDrive = nullptr;
     std::atomic<float>* pDrumDamp = nullptr;
     std::atomic<float>* pDrumBoom = nullptr;
+    std::atomic<float>* pDeEssFreq = nullptr;
+    std::atomic<float>* pDeEssThreshold = nullptr;
+    std::atomic<float>* pDeEssRange = nullptr;
+    std::array<Biquad, 2> deEssFilters;
+    std::array<float, 2> deEssEnvelope { 0.0f, 0.0f };
     std::atomic<float>* pBypass = nullptr;
 
     std::atomic<float> leftPeak { -90.0f }, rightPeak { -90.0f }, outputRms { -90.0f };

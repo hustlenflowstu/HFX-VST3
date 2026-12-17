@@ -152,6 +152,9 @@ HFXAudioProcessor::HFXAudioProcessor()
     pDrumDrive = apvts.getRawParameterValue("drumDrive");
     pDrumDamp = apvts.getRawParameterValue("drumDamp");
     pDrumBoom = apvts.getRawParameterValue("drumBoom");
+    pDeEssFreq = apvts.getRawParameterValue("deEssFreq");
+    pDeEssThreshold = apvts.getRawParameterValue("deEssThreshold");
+    pDeEssRange = apvts.getRawParameterValue("deEssRange");
     pBypass = apvts.getRawParameterValue("bypass");
 }
 
@@ -210,9 +213,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
     f("drumDrive", "Drum Bus Drive", { 0.0f, 20.0f, 0.1f }, 3.0f, "%");
     f("drumDamp", "Drum Bus Damp", { 1500.0f, 20000.0f, 10.0f, 0.35f }, 9200.0f, "Hz");
     f("drumBoom", "Drum Bus Boom", { 0.0f, 100.0f, 0.1f }, 0.0f, "%");
+    // Dedicated Vocal Pro de-esser: frequency-selective detector and bounded attenuation.
+    f("deEssFreq", "De-Esser Frequency", { 2500.0f, 12000.0f, 1.0f, 0.35f }, 6500.0f, "Hz");
+    f("deEssThreshold", "De-Esser Threshold", { -60.0f, 0.0f, 0.1f }, -24.0f, "dB");
+    f("deEssRange", "De-Esser Range", { 0.0f, 18.0f, 0.1f }, 6.0f, "dB");
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "trackMode", 1 }, "Track Mode",
-        StringArray { "Vocal", "Beat" }, 0));
+        StringArray { "Vocal", "Beat", "Vocal Pro", "Beat Pro" }, 0));
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "stemRole", 1 }, "Beat Stem Role",
         StringArray { "Kick", "Snare", "Percussion", "Closed Hat", "Open Hat",
@@ -230,6 +237,8 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
             for (auto& filter : band) filter.reset();
     for (auto& filter : drumDampFilters) filter.reset();
     for (auto& filter : drumBoomFilters) filter.reset();
+    for (auto& filter : deEssFilters) filter.reset();
+    deEssEnvelope = { 0.0f, 0.0f };
     compEnvelope = { 0.0f, 0.0f };
     limiterGain = { 1.0f, 1.0f };
     utilityGainSmoothed = 1.0f;
@@ -434,9 +443,19 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // Drum Bus mode is deliberately limited to the six percussive stem roles.
     // 808/Bass (role 6) and Melody (role 7) retain the full HFX dynamics chain.
     const int currentStemRole = (int)std::round(pStemRole->load(std::memory_order_relaxed));
-    const bool beatMode = pTrackMode->load(std::memory_order_relaxed) >= 0.5f;
-    const bool drumBusActive = beatMode && currentStemRole < 6;
-    const bool bassOrMelodyMode = beatMode && (currentStemRole == 6 || currentStemRole == 7);
+    const int modeIndex = (int) std::round(pTrackMode->load(std::memory_order_relaxed));
+    const bool beatMode = (modeIndex == 1 || modeIndex == 3);
+    const bool vocalProMode = (modeIndex == 2);
+    // Drum Bus remains exclusive to the original BEAT mode. BEAT PRO always
+    // keeps its full compressor/EQ/stereo/saturation processing path.
+    const bool drumBusActive = (modeIndex == 1) && currentStemRole < 6;
+    const bool bassOrMelodyMode = (modeIndex == 1) && (currentStemRole == 6 || currentStemRole == 7);
+    if (vocalProMode)
+    {
+        const float deEssHz = juce::jlimit(2500.0f, 12000.0f, pDeEssFreq->load(std::memory_order_relaxed));
+        for (int ch = 0; ch < 2; ++ch)
+            deEssFilters[(size_t)ch].setBandPass(sampleRateHz, deEssHz, 2.2f);
+    }
     if (drumBusActive)
     {
         const float dampHz = juce::jlimit(
@@ -484,6 +503,29 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                         xR = eq[1][(size_t)band][(size_t)stage].process(xR);
                 }
             }
+        }
+
+        if (vocalProMode)
+        {
+            // Split-band de-essing: detect energy around the selected sibilance band,
+            // then attenuate only that band. The Range parameter caps reduction.
+            const float bandL = deEssFilters[0].process(xL);
+            const float bandR = right != nullptr ? deEssFilters[1].process(xR) : bandL;
+            const float detector = right != nullptr
+                ? 0.5f * (bandL * bandL + bandR * bandR) : bandL * bandL;
+            const float threshold = pDeEssThreshold->load(std::memory_order_relaxed);
+            const float rangeDb = pDeEssRange->load(std::memory_order_relaxed);
+            const float attack = std::exp(-1.0f / (0.001f * 1.5f * safeSampleRate));
+            const float release = std::exp(-1.0f / (0.001f * 65.0f * safeSampleRate));
+            const float coeff = detector > deEssEnvelope[0] ? attack : release;
+            deEssEnvelope[0] = coeff * deEssEnvelope[0] + (1.0f - coeff) * detector;
+            const float smoothDb = juce::Decibels::gainToDecibels(std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[0])), -120.0f);
+            const float over = juce::jmax(0.0f, smoothDb - threshold);
+            const float reduction = juce::jlimit(0.0f, rangeDb, over * 0.85f);
+            const float bandGain = juce::Decibels::decibelsToGain(-reduction);
+            xL -= bandL * (1.0f - bandGain);
+            if (right != nullptr) xR -= bandR * (1.0f - bandGain);
+            maxCompReduction = juce::jmax(maxCompReduction, reduction);
         }
 
         if (drumBusActive)
@@ -947,11 +989,11 @@ HFXAudioProcessor::MixResult HFXAudioProcessor::takeAutoMixResult() noexcept
 
 void HFXAudioProcessor::storeRoleSnapshot(int roleKey, int presetId)
 {
-    roleKey = juce::jlimit(0, 11, roleKey);
+    roleKey = juce::jlimit(0, 23, roleKey);
     auto snapshot = apvts.copyState();
 
     // Do not nest old snapshots inside the newly stored snapshot.
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < 24; ++i)
     {
         snapshot.removeProperty("hfxRoleSnapshot" + juce::String(i), nullptr);
         snapshot.removeProperty("hfxRolePreset" + juce::String(i), nullptr);
@@ -966,7 +1008,7 @@ void HFXAudioProcessor::storeRoleSnapshot(int roleKey, int presetId)
 
 bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
 {
-    roleKey = juce::jlimit(0, 11, roleKey);
+    roleKey = juce::jlimit(0, 23, roleKey);
     const auto snapshotText = apvts.state.getProperty(
         "hfxRoleSnapshot" + juce::String(roleKey)).toString();
     if (snapshotText.isEmpty())
@@ -981,7 +1023,7 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
         return false;
 
     // Preserve all role snapshots while replacing the active parameter state.
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < 24; ++i)
     {
         const auto snapshotKey = "hfxRoleSnapshot" + juce::String(i);
         const auto presetKey = "hfxRolePreset" + juce::String(i);
@@ -997,7 +1039,7 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
 
 int HFXAudioProcessor::getRolePresetId(int roleKey) const
 {
-    roleKey = juce::jlimit(0, 11, roleKey);
+    roleKey = juce::jlimit(0, 23, roleKey);
     return (int)apvts.state.getProperty("hfxRolePreset" + juce::String(roleKey), 0);
 }
 

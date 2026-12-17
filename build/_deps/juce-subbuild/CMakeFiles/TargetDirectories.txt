@@ -1,0 +1,3 @@
+/mnt/data/hfx_work/HFX-VST3-main/build/_deps/juce-subbuild/CMakeFiles/juce-populate.dir
+/mnt/data/hfx_work/HFX-VST3-main/build/_deps/juce-subbuild/CMakeFiles/edit_cache.dir
+/mnt/data/hfx_work/HFX-VST3-main/build/_deps/juce-subbuild/CMakeFiles/rebuild_cache.dir
