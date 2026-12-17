@@ -128,6 +128,16 @@ HFXAudioProcessor::HFXAudioProcessor()
         pEqBandQ[(size_t)band] = apvts.getRawParameterValue("eqBandQ" + juce::String(band));
         pEqBandDynamic[(size_t)band] = apvts.getRawParameterValue("eqBandDynamic" + juce::String(band));
     }
+    for (int module = 0; module < 6; ++module)
+        for (int band = 0; band < 5; ++band)
+        {
+            const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
+            pProEqFreq[(size_t)module][(size_t)band] = apvts.getRawParameterValue(prefix + "Freq");
+            pProEqGain[(size_t)module][(size_t)band] = apvts.getRawParameterValue(prefix + "Gain");
+            pProEqQ[(size_t)module][(size_t)band] = apvts.getRawParameterValue(prefix + "Q");
+            pProEqDynamic[(size_t)module][(size_t)band] = apvts.getRawParameterValue(prefix + "Dynamic");
+            pProEqType[(size_t)module][(size_t)band] = apvts.getRawParameterValue(prefix + "Type");
+        }
     pThreshold = apvts.getRawParameterValue("threshold");
     pRatio = apvts.getRawParameterValue("ratio");
     pAttack = apvts.getRawParameterValue("attack");
@@ -190,6 +200,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
                           "48 dB/oct High Cut" },
             band == 0 ? 2 : (band == 4 ? 5 : 3)));
     }
+    // Each Pro EQ has its own five-band parameter bank. These controls are
+    // intentionally not shared across Tone Shape / cleanup / resonance modules.
+    const char* proEqNames[6] { "Tone Shape", "Static Clean", "Spike Clean",
+                                "Tonal Control", "Vocal Dynamic", "Resonance" };
+    for (int module = 0; module < 6; ++module)
+        for (int band = 0; band < 5; ++band)
+        {
+            const auto suffix = String(module) + "Band" + String(band);
+            const auto prefix = "proEq" + suffix;
+            const auto bandLabel = String(proEqNames[module]) + " " + String(bandNames[band]);
+            f(prefix + "Freq", bandLabel + " Frequency", { 20.0f, 20000.0f, 1.0f, 0.35f }, bandHz[band], "Hz");
+            f(prefix + "Gain", bandLabel + " Gain", { -18.0f, 18.0f, 0.1f }, 0.0f, "dB");
+            f(prefix + "Q", bandLabel + " Q", { 0.2f, 8.0f, 0.01f }, 0.707f);
+            f(prefix + "Dynamic", bandLabel + " Dynamic", { 0.0f, 12.0f, 0.1f }, 0.0f, "dB");
+            params.push_back(std::make_unique<AudioParameterChoice>(
+                ParameterID { prefix + "Type", 1 }, bandLabel + " Filter Type",
+                StringArray { "48 dB/oct Low Cut", "12 dB/oct Low Cut", "Low Shelf",
+                              "Bell", "Notch", "High Shelf", "12 dB/oct High Cut",
+                              "48 dB/oct High Cut" },
+                band == 0 ? 2 : (band == 4 ? 5 : 3)));
+        }
     f("threshold", "Threshold", { -60.0f, 0.0f, 0.1f }, -18.0f, "dB");
     f("ratio", "Ratio", { 1.0f, 20.0f, 0.1f }, 4.0f, ":1");
     f("attack", "Attack", { 0.1f, 100.0f, 0.1f }, 12.0f, "ms");
@@ -235,6 +266,10 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     for (auto& channel : eq)
         for (auto& band : channel)
             for (auto& filter : band) filter.reset();
+    for (auto& module : proEq)
+        for (auto& channel : module)
+            for (auto& band : channel)
+                for (auto& filter : band) filter.reset();
     for (auto& filter : drumDampFilters) filter.reset();
     for (auto& filter : drumBoomFilters) filter.reset();
     for (auto& filter : deEssFilters) filter.reset();
@@ -274,6 +309,10 @@ void HFXAudioProcessor::releaseResources()
     for (auto& channel : eq)
         for (auto& band : channel)
             for (auto& filter : band) filter.reset();
+    for (auto& module : proEq)
+        for (auto& channel : module)
+            for (auto& band : channel)
+                for (auto& filter : band) filter.reset();
 }
 
 bool HFXAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -311,6 +350,29 @@ void HFXAudioProcessor::updateParameters()
                     filter.setPeak(sampleRateHz, 1000.0f, 0.707f, 0.0f);
             }
         }
+
+    for (int module = 0; module < 6; ++module)
+        for (int ch = 0; ch < 2; ++ch)
+            for (int band = 0; band < 5; ++band)
+            {
+                const auto m = (size_t)module, c = (size_t)ch, b = (size_t)band;
+                const float freq = pProEqFreq[m][b]->load(std::memory_order_relaxed);
+                const float q = pProEqQ[m][b]->load(std::memory_order_relaxed);
+                const float baseGain = pProEqGain[m][b]->load(std::memory_order_relaxed);
+                const float dynamicDb = pProEqDynamic[m][b]->load(std::memory_order_relaxed)
+                    * eqDynamicDetector.load(std::memory_order_relaxed);
+                const int type = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
+                for (int stage = 0; stage < 4; ++stage)
+                {
+                    auto& filter = proEq[m][c][b][(size_t)stage];
+                    const bool fourPole = (type == 0 || type == 7);
+                    const bool firstStageOnly = (type >= 1 && type <= 6);
+                    if (fourPole || (stage == 0 && firstStageOnly))
+                        filter.setFilter(sampleRateHz, freq, q, baseGain - dynamicDb, type);
+                    else
+                        filter.setPeak(sampleRateHz, 1000.0f, 0.707f, 0.0f);
+                }
+            }
 
     const int soloBand = eqSoloBand.load(std::memory_order_relaxed);
     if (soloBand >= 0)
@@ -446,6 +508,8 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int modeIndex = (int) std::round(pTrackMode->load(std::memory_order_relaxed));
     const bool beatMode = (modeIndex == 1 || modeIndex == 3);
     const bool vocalProMode = (modeIndex == 2);
+    const bool beatProMode = (modeIndex == 3);
+    const bool anyProMode = vocalProMode || beatProMode;
     // Drum Bus remains exclusive to the original BEAT mode. BEAT PRO always
     // keeps its full compressor/EQ/stereo/saturation processing path.
     const bool drumBusActive = (modeIndex == 1) && currentStemRole < 6;
@@ -489,13 +553,32 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             xL = eqSoloFilters[0].process(xL);
             if (right != nullptr) xR = eqSoloFilters[1].process(xR);
         }
+        else if (anyProMode)
+        {
+            // Pro EQ modules run as independent serial stages. Vocal Pro:
+            // Tone Shape -> Static Clean -> Spike Clean -> Tonal Control ->
+            // Vocal Dynamic. Beat Pro: Tone Shape -> Static Clean -> Resonance.
+            const int vocalModules[] { 0, 1, 2, 3, 4 };
+            const int beatModules[] { 0, 1, 5 };
+            const int* modules = vocalProMode ? vocalModules : beatModules;
+            const int moduleCount = vocalProMode ? 5 : 3;
+            for (int mi = 0; mi < moduleCount; ++mi)
+            {
+                const int module = modules[mi];
+                for (int band = 0; band < 5; ++band)
+                    for (int stage = 0; stage < 4; ++stage)
+                    {
+                        xL = proEq[(size_t)module][0][(size_t)band][(size_t)stage].process(xL);
+                        if (right != nullptr)
+                            xR = proEq[(size_t)module][1][(size_t)band][(size_t)stage].process(xR);
+                    }
+            }
+        }
         else
         {
             for (int band = 0; band < 5; ++band)
             {
-                // Run all configured stages. Bell/shelf/notch/12 dB filters
-                // have unity stages after stage 0; 48 dB cuts use all four
-                // cascaded biquads (4 x 12 dB/oct).
+                // Standard Vocal / Beat EQ remains unchanged.
                 for (int stage = 0; stage < 4; ++stage)
                 {
                     xL = eq[0][(size_t)band][(size_t)stage].process(xL);
@@ -511,21 +594,29 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             // then attenuate only that band. The Range parameter caps reduction.
             const float bandL = deEssFilters[0].process(xL);
             const float bandR = right != nullptr ? deEssFilters[1].process(xR) : bandL;
-            const float detector = right != nullptr
-                ? 0.5f * (bandL * bandL + bandR * bandR) : bandL * bandL;
-            const float threshold = pDeEssThreshold->load(std::memory_order_relaxed);
-            const float rangeDb = pDeEssRange->load(std::memory_order_relaxed);
-            const float attack = std::exp(-1.0f / (0.001f * 1.5f * safeSampleRate));
-            const float release = std::exp(-1.0f / (0.001f * 65.0f * safeSampleRate));
-            const float coeff = detector > deEssEnvelope[0] ? attack : release;
-            deEssEnvelope[0] = coeff * deEssEnvelope[0] + (1.0f - coeff) * detector;
-            const float smoothDb = juce::Decibels::gainToDecibels(std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[0])), -120.0f);
-            const float over = juce::jmax(0.0f, smoothDb - threshold);
-            const float reduction = juce::jlimit(0.0f, rangeDb, over * 0.85f);
-            const float bandGain = juce::Decibels::decibelsToGain(-reduction);
-            xL -= bandL * (1.0f - bandGain);
-            if (right != nullptr) xR -= bandR * (1.0f - bandGain);
-            maxCompReduction = juce::jmax(maxCompReduction, reduction);
+            const float thresholdDbDeEss = juce::jlimit(-60.0f, 0.0f,
+                pDeEssThreshold->load(std::memory_order_relaxed));
+            const float rangeDb = juce::jlimit(0.0f, 18.0f,
+                pDeEssRange->load(std::memory_order_relaxed));
+            const float attack = std::exp(-1.0f / (0.001f * 0.8f * safeSampleRate));
+            const float release = std::exp(-1.0f / (0.001f * 75.0f * safeSampleRate));
+            auto reduceSibilance = [&](float band, int channel)
+            {
+                const auto ch = (size_t)channel;
+                const float detectorPower = band * band;
+                const float coeff = detectorPower > deEssEnvelope[ch] ? attack : release;
+                deEssEnvelope[ch] = coeff * deEssEnvelope[ch] + (1.0f - coeff) * detectorPower;
+                const float envelopeDb = juce::Decibels::gainToDecibels(
+                    std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[ch])), -120.0f);
+                const float overDb = juce::jmax(0.0f, envelopeDb - thresholdDbDeEss);
+                // Soft-knee onset avoids abrupt lisping; Range is the hard
+                // maximum attenuation, independent for left and right.
+                const float reductionDb = juce::jlimit(0.0f, rangeDb, overDb * 0.90f);
+                return juce::Decibels::decibelsToGain(-reductionDb);
+            };
+            xL -= bandL * (1.0f - reduceSibilance(bandL, 0));
+            if (right != nullptr)
+                xR -= bandR * (1.0f - reduceSibilance(bandR, 1));
         }
 
         if (drumBusActive)
@@ -852,6 +943,64 @@ float HFXAudioProcessor::eqResponseDbAt(float frequencyHz) const noexcept
             Biquad responseFilter;
             responseFilter.setFilter(sampleRateHz, bandFrequency, eqBandQ(band), bandGain, filterType);
             totalGain *= responseFilter.magnitudeAt(sampleRateHz, frequencyHz);
+        }
+    }
+    return juce::Decibels::gainToDecibels(totalGain, -60.0f);
+}
+
+void HFXAudioProcessor::setProEqBandFromGraph(int module, int band, float frequencyHz, float gainDb)
+{
+    if (module < 0 || module >= 6 || band < 0 || band >= 5) return;
+    const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
+    auto set = [this](const juce::String& id, float value)
+    {
+        if (auto* parameter = apvts.getParameter(id))
+        {
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+            parameter->endChangeGesture();
+        }
+    };
+    set(prefix + "Freq", juce::jlimit(20.0f, 20000.0f, frequencyHz));
+    set(prefix + "Gain", juce::jlimit(-18.0f, 18.0f, gainDb));
+}
+
+float HFXAudioProcessor::proEqBandFrequency(int module, int band) const noexcept
+{
+    return (module >= 0 && module < 6 && band >= 0 && band < 5)
+        ? pProEqFreq[(size_t)module][(size_t)band]->load(std::memory_order_relaxed) : 1000.0f;
+}
+
+float HFXAudioProcessor::proEqBandGain(int module, int band) const noexcept
+{
+    return (module >= 0 && module < 6 && band >= 0 && band < 5)
+        ? pProEqGain[(size_t)module][(size_t)band]->load(std::memory_order_relaxed) : 0.0f;
+}
+
+float HFXAudioProcessor::proEqBandQ(int module, int band) const noexcept
+{
+    return (module >= 0 && module < 6 && band >= 0 && band < 5)
+        ? pProEqQ[(size_t)module][(size_t)band]->load(std::memory_order_relaxed) : 0.707f;
+}
+
+float HFXAudioProcessor::proEqResponseDbAt(int module, float frequencyHz) const noexcept
+{
+    if (module < 0 || module >= 6) return 0.0f;
+    float totalGain = 1.0f;
+    for (int band = 0; band < 5; ++band)
+    {
+        const auto m = (size_t)module, b = (size_t)band;
+        const float bandGain = pProEqGain[m][b]->load(std::memory_order_relaxed)
+            - pProEqDynamic[m][b]->load(std::memory_order_relaxed)
+                * eqDynamicDetector.load(std::memory_order_relaxed);
+        const int type = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
+        const int stageCount = (type == 0 || type == 7) ? 4 : 1;
+        for (int stage = 0; stage < stageCount; ++stage)
+        {
+            Biquad filter;
+            filter.setFilter(sampleRateHz, pProEqFreq[m][b]->load(std::memory_order_relaxed),
+                pProEqQ[m][b]->load(std::memory_order_relaxed), bandGain, type);
+            totalGain *= filter.magnitudeAt(sampleRateHz, frequencyHz);
         }
     }
     return juce::Decibels::gainToDecibels(totalGain, -60.0f);

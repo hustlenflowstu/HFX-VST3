@@ -11,10 +11,12 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void setDisplayMode(int mode) noexcept { displayMode = mode; repaint(); }
+    void setEqModule(int module) noexcept { eqModule = module; repaint(); }
     std::function<void(int)> onBandSelected;
 private:
     HFXAudioProcessor& processor;
     int displayMode = 0;
+    int eqModule = -1;
     int draggedBand = -1;
     void updateEqFromPoint(juce::Point<float> point);
 };

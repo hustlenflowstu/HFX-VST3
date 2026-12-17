@@ -1,0 +1,41 @@
+HFX PRO MODE DSP FIX — SOURCE CANDIDATE
+======================================
+
+Implemented in this candidate:
+1. Pro EQ parameter banks are independent:
+   - Tone Shape (module 0)
+   - Static Clean (module 1)
+   - Spike Clean (module 2)
+   - Tonal Control (module 3)
+   - Vocal Dynamic (module 4)
+   - Resonance (module 5)
+   Each bank has five independent bands with Frequency, Gain, Q, Dynamic
+   amount, and Filter Type parameters. The banks have independent biquad
+   filter state and are processed serially in the Pro signal path.
+2. Vocal Pro EQ order: Tone Shape -> Static Clean -> Spike Clean ->
+   Tonal Control -> Vocal Dynamic.
+3. Beat Pro EQ order: Tone Shape -> Static Clean -> Resonance.
+4. EQ spectrum graph and selected-band controls now target the currently
+   selected Pro EQ bank rather than the Standard EQ bank.
+5. Compressor and Saturator continue to use the same shared processing
+   implementations in Vocal Pro and Beat Pro. Both modes use the full
+   dynamics/saturation path; only the original percussive Beat Drum Bus
+   path bypasses the standard compressor/saturator chain.
+6. Beat Pro Saturator now shows the same spectrum/visual panel behaviour
+   as Vocal Pro Saturator.
+7. De-Esser detector envelope is now independent for left and right channels.
+   Threshold and Range are applied per channel, with faster attack and a
+   smoother release. Range remains the maximum attenuation in dB.
+8. Pro EQ parameters are included in fresh-role default reset. Role snapshots
+   use APVTS state and therefore retain all new parameters.
+
+IMPORTANT:
+- This is a source candidate, not a verified Windows build.
+- The environment does not contain the JUCE source checkout required to run
+  a complete CMake build offline. Run the supplied GitHub Actions workflow.
+- Confirm compressor gain reduction on both Pro modes with the same input.
+- Confirm each EQ bank retains its settings after switching tabs and modes.
+- Confirm the De-Esser reduces only the selected sibilance band and does not
+  dull the entire vocal. Adjust threshold to the recording level.
+- Pro EQ modules now have independent controls and serial DSP stages; this
+  does not mean they are automatically tuned to a particular recording.

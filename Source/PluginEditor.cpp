@@ -41,9 +41,13 @@ void HFXSpectrumView::mouseDown(const juce::MouseEvent& e)
     draggedBand = -1;
     for (int band = 0; band < 5; ++band)
     {
-        const float t = std::log(processor.eqBandFrequency(band) / 20.0f) / std::log(20000.0f / 20.0f);
+        const float bandFrequency = eqModule >= 0
+            ? processor.proEqBandFrequency(eqModule, band) : processor.eqBandFrequency(band);
+        const float bandGain = eqModule >= 0
+            ? processor.proEqBandGain(eqModule, band) : processor.eqBandGain(band);
+        const float t = std::log(bandFrequency / 20.0f) / std::log(20000.0f / 20.0f);
         const float x = r.getX() + t * r.getWidth();
-        const float y = r.getCentreY() - processor.eqBandGain(band) * (r.getHeight() / 40.0f);
+        const float y = r.getCentreY() - bandGain * (r.getHeight() / 40.0f);
         const float d = e.position.getDistanceFrom({ x, y });
         if (d < best && d < 28.0f) { best = d; draggedBand = band; }
     }
@@ -65,7 +69,10 @@ void HFXSpectrumView::updateEqFromPoint(juce::Point<float> point)
     const float t = juce::jlimit(0.0f, 1.0f, (point.x - r.getX()) / juce::jmax(1.0f, r.getWidth()));
     const float hz = 20.0f * std::pow(20000.0f / 20.0f, t);
     const float gain = juce::jlimit(-18.0f, 18.0f, (r.getCentreY() - point.y) * 40.0f / r.getHeight());
-    processor.setEqBandFromGraph(draggedBand, hz, gain);
+    if (eqModule >= 0)
+        processor.setProEqBandFromGraph(eqModule, draggedBand, hz, gain);
+    else
+        processor.setEqBandFromGraph(draggedBand, hz, gain);
     repaint();
 }
 
@@ -122,7 +129,8 @@ void HFXSpectrumView::paint(juce::Graphics& g)
         {
             const float t = (float)i / 239.0f;
             const float hz = minHz * std::pow(maxHz / minHz, t);
-            const float db = processor.eqResponseDbAt(hz);
+            const float db = eqModule >= 0
+                ? processor.proEqResponseDbAt(eqModule, hz) : processor.eqResponseDbAt(hz);
             const float x = r.getX() + t * r.getWidth();
             const float y = r.getCentreY() - juce::jlimit(-18.0f, 18.0f, db) * (r.getHeight() / 40.0f);
             if (i == 0) response.startNewSubPath(x, y); else response.lineTo(x, y);
@@ -131,9 +139,13 @@ void HFXSpectrumView::paint(juce::Graphics& g)
         g.strokePath(response, juce::PathStrokeType(2.2f));
         for (int band = 0; band < 5; ++band)
         {
-            const float t = std::log(processor.eqBandFrequency(band) / minHz) / std::log(maxHz / minHz);
+            const float bandHz = eqModule >= 0 ? processor.proEqBandFrequency(eqModule, band)
+                                               : processor.eqBandFrequency(band);
+            const float bandDb = eqModule >= 0 ? processor.proEqBandGain(eqModule, band)
+                                               : processor.eqBandGain(band);
+            const float t = std::log(bandHz / minHz) / std::log(maxHz / minHz);
             const float x = r.getX() + t * r.getWidth();
-            const float y = r.getCentreY() - processor.eqBandGain(band) * (r.getHeight() / 40.0f);
+            const float y = r.getCentreY() - bandDb * (r.getHeight() / 40.0f);
             const bool selected = band == draggedBand;
             g.setColour(HFXColours::orange.withAlpha(selected ? 0.35f : 0.22f));
             g.fillEllipse(x - (selected ? 12.0f : 9.0f), y - (selected ? 12.0f : 9.0f),
@@ -589,6 +601,14 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
         for (const auto* parameterId : resettableParameterIds)
             if (auto* parameter = processor.state().getParameter(parameterId))
                 parameter->setValueNotifyingHost(parameter->getDefaultValue());
+        for (int module = 0; module < 6; ++module)
+            for (int band = 0; band < 5; ++band)
+            {
+                const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
+                for (const auto* suffix : { "Freq", "Gain", "Q", "Dynamic", "Type" })
+                    if (auto* parameter = processor.state().getParameter(prefix + suffix))
+                        parameter->setValueNotifyingHost(parameter->getDefaultValue());
+            }
 
         // Keep the active Track Mode, Stem Role and Bypass selection intact.
         presetBox.setSelectedId(0, juce::dontSendNotification);
@@ -726,10 +746,25 @@ void HFXAudioProcessorEditor::updateTabVisibility()
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setToggleState(i == activeTab, juce::dontSendNotification);
     int displayMode = activeTab;
-    if (vocalPro) { const int map[] { 1, 0, 3, 0, 0, 0, 7, 0, 2 }; displayMode = map[activeTab]; }
-    else if (beatPro) { const int map[] { 1, 0, 3, 0, 0, 2 }; displayMode = map[activeTab]; }
+    int proEqModule = -1;
+    if (vocalPro)
+    {
+        const int map[] { -1, 0, -1, 1, 2, 3, -1, 4, -1 };
+        proEqModule = map[juce::jlimit(0, 8, activeTab)];
+        const int displayMap[] { 1, 0, 3, 0, 0, 0, 7, 0, 2 };
+        displayMode = displayMap[activeTab];
+    }
+    else if (beatPro)
+    {
+        const int map[] { -1, 0, -1, 1, 5, -1 };
+        proEqModule = map[juce::jlimit(0, 5, activeTab)];
+        const int displayMap[] { 1, 0, 3, 0, 0, 2 };
+        displayMode = displayMap[activeTab];
+    }
+    spectrumView.setEqModule(proEqModule);
+    if (proEqModule >= 0) displayMode = 0;
     spectrumView.setDisplayMode(displayMode);
-    spectrumView.setVisible(!(mode <= 2 && (activeTab == 5 || activeTab == 6)) && !(beatPro && activeTab == 5));
+    spectrumView.setVisible(!(mode <= 2 && (activeTab == 5 || activeTab == 6)));
     eqSoloButton.setVisible(!vocalPro && !beatPro && activeTab == 0);
     trackMode.setVisible(true); stemRole.setVisible(true); presetBox.setVisible(true);
     autoMix.setVisible(true); bypass.setVisible(true); status.setVisible(true);
@@ -753,10 +788,25 @@ void HFXAudioProcessorEditor::selectTab(int index)
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setToggleState(i == activeTab, juce::dontSendNotification);
     int displayMode = activeTab;
-    if (mode == 3) { const int map[] { 1, 0, 3, 0, 0, 0, 7, 0, 2 }; displayMode = map[activeTab]; }
-    else if (mode == 4) { const int map[] { 1, 0, 3, 0, 0, 2 }; displayMode = map[activeTab]; }
+    int proEqModule = -1;
+    if (mode == 3)
+    {
+        const int map[] { -1, 0, -1, 1, 2, 3, -1, 4, -1 };
+        proEqModule = map[juce::jlimit(0, 8, activeTab)];
+        const int displayMap[] { 1, 0, 3, 0, 0, 0, 7, 0, 2 };
+        displayMode = displayMap[activeTab];
+    }
+    else if (mode == 4)
+    {
+        const int map[] { -1, 0, -1, 1, 5, -1 };
+        proEqModule = map[juce::jlimit(0, 5, activeTab)];
+        const int displayMap[] { 1, 0, 3, 0, 0, 2 };
+        displayMode = displayMap[activeTab];
+    }
+    spectrumView.setEqModule(proEqModule);
+    if (proEqModule >= 0) displayMode = 0;
     spectrumView.setDisplayMode(displayMode);
-    spectrumView.setVisible(!(mode <= 2 && (activeTab == 5 || activeTab == 6)) && !(mode == 4 && activeTab == 5));
+    spectrumView.setVisible(!(mode <= 2 && (activeTab == 5 || activeTab == 6)));
     eqSoloButton.setVisible(mode <= 2 && activeTab == 0);
     rebuildAttachments(); resized(); repaint();
 }
@@ -768,26 +818,48 @@ void HFXAudioProcessorEditor::rebuildAttachments()
     const bool vocalPro = mode == 3;
     const bool beatPro = mode == 4;
     int sourceTab = activeTab;
+    int proEqModule = -1;
+
     if (vocalPro)
     {
-        const int map[] { 1, 0, 3, 0, 0, 0, 7, 0, 2 };
-        sourceTab = map[juce::jlimit(0, 8, activeTab)];
+        const int moduleMap[] { -1, 0, -1, 1, 2, 3, -1, 4, -1 };
+        proEqModule = moduleMap[juce::jlimit(0, 8, activeTab)];
+        const int controlMap[] { 1, 0, 3, 0, 0, 0, 7, 0, 2 };
+        sourceTab = controlMap[juce::jlimit(0, 8, activeTab)];
     }
     else if (beatPro)
     {
-        const int map[] { 1, 0, 3, 0, 8, 2 };
-        sourceTab = map[juce::jlimit(0, 5, activeTab)];
+        const int moduleMap[] { -1, 0, -1, 1, 5, -1 };
+        proEqModule = moduleMap[juce::jlimit(0, 5, activeTab)];
+        const int controlMap[] { 1, 0, 3, 0, 0, 2 };
+        sourceTab = controlMap[juce::jlimit(0, 5, activeTab)];
     }
+
     for (int i = 0; i < 10; ++i)
     {
-        const int visibleCount = (vocalPro && activeTab == 6) ? 3 : (activeTab == 5 && !vocalPro && !beatPro ? 1 : (activeTab == 6 && !vocalPro && !beatPro ? 3 : ((sourceTab == 2 || sourceTab == 3) ? 3 : 4)));
+        const int visibleCount = (vocalPro && activeTab == 6) ? 3
+            : (activeTab == 5 && !vocalPro && !beatPro ? 1
+            : (activeTab == 6 && !vocalPro && !beatPro ? 3
+            : ((sourceTab == 2 || sourceTab == 3) ? 3 : 4)));
         const bool used = i < visibleCount;
-        knobLabels[(size_t)i].setVisible(used); knobs[(size_t)i].setVisible(used);
+        knobLabels[(size_t)i].setVisible(used);
+        knobs[(size_t)i].setVisible(used);
         if (!used) continue;
+
         knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String(value, 2); };
         knobs[(size_t)i].valueFromTextFunction = [](const juce::String& text) { return text.getDoubleValue(); };
         juce::String parameterId;
-        if (sourceTab == 0 || sourceTab == 8)
+
+        if (proEqModule >= 0)
+        {
+            const juce::String prefix = "proEq" + juce::String(proEqModule)
+                + "Band" + juce::String(selectedEqBand);
+            if (i == 0) parameterId = prefix + "Freq";
+            else if (i == 1) parameterId = prefix + "Gain";
+            else if (i == 2) parameterId = prefix + "Q";
+            else parameterId = prefix + "Dynamic";
+        }
+        else if (sourceTab == 0 || sourceTab == 8)
         {
             const juce::String suffix = juce::String(selectedEqBand);
             if (i == 0) parameterId = "eqBandFreq" + suffix;
@@ -795,16 +867,31 @@ void HFXAudioProcessorEditor::rebuildAttachments()
             else if (i == 2) parameterId = "eqBandQ" + suffix;
             else parameterId = "eqBandDynamic" + suffix;
         }
-        else parameterId = ids[(size_t)sourceTab][(size_t)i];
+        else
+            parameterId = ids[(size_t)sourceTab][(size_t)i];
+
         const char* label = names[(size_t)sourceTab][(size_t)i];
-        if (vocalPro && activeTab == 6) { const char* n[] { "FREQ", "THRESHOLD", "RANGE" }; label = n[i]; }
+        if (proEqModule >= 0)
+        {
+            const char* eqLabels[] { "FREQ", "GAIN", "Q", "DYNAMIC" };
+            label = eqLabels[i];
+        }
+        if (vocalPro && activeTab == 6)
+        {
+            const char* deEssLabels[] { "FREQ", "THRESHOLD", "RANGE" };
+            label = deEssLabels[i];
+        }
         knobLabels[(size_t)i].setText(label, juce::dontSendNotification);
-        attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.state(), parameterId, knobs[(size_t)i]);
+        attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            processor.state(), parameterId, knobs[(size_t)i]);
+
         if (vocalPro && activeTab == 6)
         {
             if (i == 0) knobs[0].textFromValueFunction = [](double value) { return juce::String((int)std::round(value)) + " Hz"; };
             else knobs[(size_t)i].textFromValueFunction = [i](double value) { return juce::String(value, 1) + " dB"; };
         }
+        else if (proEqModule >= 0 && i == 0)
+            knobs[0].textFromValueFunction = [](double value) { return juce::String((int)std::round(value)) + " Hz"; };
         else if (sourceTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };

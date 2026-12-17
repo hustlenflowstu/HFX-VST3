@@ -50,6 +50,11 @@ public:
     float spectrumAt(int index) const noexcept;
     float spectrumAtFrequency(float hz) const noexcept;
     void setEqBandFromGraph(int band, float frequencyHz, float gainDb);
+    void setProEqBandFromGraph(int module, int band, float frequencyHz, float gainDb);
+    float proEqBandFrequency(int module, int band) const noexcept;
+    float proEqBandGain(int module, int band) const noexcept;
+    float proEqBandQ(int module, int band) const noexcept;
+    float proEqResponseDbAt(int module, float frequencyHz) const noexcept;
     float eqBandFrequency(int band) const noexcept;
     float eqBandGain(int band) const noexcept;
     float eqBandQ(int band) const noexcept;
@@ -90,6 +95,14 @@ private:
         void reset() noexcept { z1 = z2 = 0.0f; }
     };
     std::array<std::array<std::array<Biquad, 4>, 5>, 2> eq;
+    // Independent Pro EQ engines: 0 Tone Shape, 1 Static Clean, 2 Spike Clean,
+    // 3 Tonal Control, 4 Vocal Dynamic, 5 Resonance.
+    std::array<std::array<std::array<std::array<Biquad, 4>, 5>, 2>, 6> proEq;
+    std::array<std::array<std::atomic<float>*, 5>, 6> pProEqFreq {};
+    std::array<std::array<std::atomic<float>*, 5>, 6> pProEqGain {};
+    std::array<std::array<std::atomic<float>*, 5>, 6> pProEqQ {};
+    std::array<std::array<std::atomic<float>*, 5>, 6> pProEqDynamic {};
+    std::array<std::array<std::atomic<float>*, 5>, 6> pProEqType {};
     std::array<Biquad, 2> eqSoloFilters;
     std::array<Biquad, 2> drumDampFilters;
     std::array<Biquad, 2> drumBoomFilters;
