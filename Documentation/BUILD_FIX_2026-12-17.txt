@@ -1,0 +1,6 @@
+HFX 1.0.0 build fix
+===================
+Fixed the MSVC compile error in PluginProcessor.cpp where safeSampleRate was declared after its first use in the sidechain HPF/LPF coefficient calculations.
+The safeSampleRate declaration now appears before scLowCoeff and scHighCoeff.
+No plugin version change.
+Build status: source-level fix applied; Windows/MSVC build still needs to be rerun.

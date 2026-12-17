@@ -430,6 +430,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float sidechainMix = pSidechainMix != nullptr
         ? juce::jlimit(0.0f, 1.0f, pSidechainMix->load(std::memory_order_relaxed)) : 1.0f;
     const float scHPF = pSidechainHPF != nullptr ? pSidechainHPF->load() : 50.0f;
+    const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
     const float scLPF = pSidechainLPF != nullptr ? pSidechainLPF->load() : 200.0f;
     const float scLowCoeff = std::exp(-juce::MathConstants<float>::twoPi
         * juce::jlimit(100.0f, 1000.0f, scLPF) / safeSampleRate);
@@ -445,7 +446,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // existing parameter ranges and fixed 6 dB soft-knee character.
     const float attackMs = juce::jlimit(0.1f, 100.0f, pAttack->load(std::memory_order_relaxed));
     const float releaseMs = juce::jlimit(5.0f, 500.0f, pRelease->load(std::memory_order_relaxed));
-    const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
     const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * safeSampleRate));
     const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * safeSampleRate));
     const int activeModeIndex = (int)std::round(pTrackMode->load(std::memory_order_relaxed));
