@@ -212,7 +212,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
     f("drumBoom", "Drum Bus Boom", { 0.0f, 100.0f, 0.1f }, 0.0f, "%");
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "trackMode", 1 }, "Track Mode",
-        StringArray { "Vocal", "Beat" }, 0));
+        StringArray { "Vocal", "Beat", "Vocal Pro", "Beat Pro" }, 0));
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "stemRole", 1 }, "Beat Stem Role",
         StringArray { "Kick", "Snare", "Percussion", "Closed Hat", "Open Hat",
@@ -434,7 +434,8 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // Drum Bus mode is deliberately limited to the six percussive stem roles.
     // 808/Bass (role 6) and Melody (role 7) retain the full HFX dynamics chain.
     const int currentStemRole = (int)std::round(pStemRole->load(std::memory_order_relaxed));
-    const bool beatMode = pTrackMode->load(std::memory_order_relaxed) >= 0.5f;
+    const int modeIndex = (int)std::round(pTrackMode->load(std::memory_order_relaxed));
+    const bool beatMode = (modeIndex == 1 || modeIndex == 3);
     const bool drumBusActive = beatMode && currentStemRole < 6;
     const bool bassOrMelodyMode = beatMode && (currentStemRole == 6 || currentStemRole == 7);
     if (drumBusActive)
@@ -901,7 +902,8 @@ void HFXAudioProcessor::analyzeAutoMix(const juce::AudioBuffer<float>& b)
         const float rmsDb = juce::Decibels::gainToDecibels(rms, -90.0f);
         const float peakDb = juce::Decibels::gainToDecibels(analysisPeak, -90.0f);
         const float crest = peakDb - rmsDb;
-        const bool beat = pTrackMode->load() > 0.5f;
+        const int modeIndex = (int)std::round(pTrackMode->load());
+        const bool beat = (modeIndex == 1 || modeIndex == 3);
 
         const float bandCount = juce::jmax(1.0f, (float)analysisCount);
         const float lowDb = juce::Decibels::gainToDecibels(std::sqrt((float)(analysisLowSquares / bandCount)), -90.0f);
