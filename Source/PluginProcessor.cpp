@@ -375,10 +375,15 @@ void HFXAudioProcessor::updateParameters()
             }
 
     const int soloBand = eqSoloBand.load(std::memory_order_relaxed);
+    const int soloModule = eqSoloModule.load(std::memory_order_relaxed);
     if (soloBand >= 0)
     {
-        const float soloFreq = pEqBandFreq[(size_t)soloBand]->load(std::memory_order_relaxed);
-        const float soloQ = pEqBandQ[(size_t)soloBand]->load(std::memory_order_relaxed);
+        const float soloFreq = (soloModule >= 0 && soloModule < 6)
+            ? pProEqFreq[(size_t)soloModule][(size_t)soloBand]->load(std::memory_order_relaxed)
+            : pEqBandFreq[(size_t)soloBand]->load(std::memory_order_relaxed);
+        const float soloQ = (soloModule >= 0 && soloModule < 6)
+            ? pProEqQ[(size_t)soloModule][(size_t)soloBand]->load(std::memory_order_relaxed)
+            : pEqBandQ[(size_t)soloBand]->load(std::memory_order_relaxed);
         for (auto& filter : eqSoloFilters) filter.setBandPass(sampleRateHz, soloFreq, soloQ);
     }
 }
@@ -546,10 +551,10 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         float xR = right != nullptr ? right[n] * inputGain : xL;
 
         const int soloBandNow = eqSoloBand.load(std::memory_order_relaxed);
-        if (soloBandNow >= 0)
+        const int soloModuleNow = eqSoloModule.load(std::memory_order_relaxed);
+        if (soloBandNow >= 0 && ((anyProMode && soloModuleNow >= 0) || (!anyProMode && soloModuleNow < 0)))
         {
-            // Band-solo audition: isolate the selected frequency region without
-            // changing the saved EQ gain or other band settings.
+            // Solo only the selected EQ band's frequency region.
             xL = eqSoloFilters[0].process(xL);
             if (right != nullptr) xR = eqSoloFilters[1].process(xR);
         }
@@ -614,9 +619,18 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 const float reductionDb = juce::jlimit(0.0f, rangeDb, overDb * 0.90f);
                 return juce::Decibels::decibelsToGain(-reductionDb);
             };
-            xL -= bandL * (1.0f - reduceSibilance(bandL, 0));
-            if (right != nullptr)
-                xR -= bandR * (1.0f - reduceSibilance(bandR, 1));
+            if (deEssSolo.load(std::memory_order_relaxed))
+            {
+                // Audition only the selected detector band; no gain reduction.
+                xL = bandL;
+                if (right != nullptr) xR = bandR;
+            }
+            else
+            {
+                xL -= bandL * (1.0f - reduceSibilance(bandL, 0));
+                if (right != nullptr)
+                    xR -= bandR * (1.0f - reduceSibilance(bandR, 1));
+            }
         }
 
         if (drumBusActive)

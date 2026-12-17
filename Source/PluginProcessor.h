@@ -77,8 +77,14 @@ public:
     float rightPeakDb() const noexcept { return rightPeak.load(); }
     float stereoCorrelation() const noexcept { return stereoCorrelationValue.load(std::memory_order_relaxed); }
     float outputRmsDb() const noexcept { return outputRms.load(); }
-    void setEqSolo(bool enabled, int band) noexcept { eqSoloBand.store(enabled ? juce::jlimit(0, 4, band) : -1, std::memory_order_relaxed); }
+    void setEqSolo(bool enabled, int band, int module = -1) noexcept
+    {
+        eqSoloModule.store(enabled ? module : -1, std::memory_order_relaxed);
+        eqSoloBand.store(enabled ? juce::jlimit(0, 4, band) : -1, std::memory_order_relaxed);
+    }
     bool isEqSoloEnabled() const noexcept { return eqSoloBand.load(std::memory_order_relaxed) >= 0; }
+    void setDeEssSolo(bool enabled) noexcept { deEssSolo.store(enabled, std::memory_order_relaxed); }
+    bool isDeEssSoloEnabled() const noexcept { return deEssSolo.load(std::memory_order_relaxed); }
 
 private:
     juce::AudioProcessorValueTreeState apvts;
@@ -107,6 +113,8 @@ private:
     std::array<Biquad, 2> drumDampFilters;
     std::array<Biquad, 2> drumBoomFilters;
     std::atomic<int> eqSoloBand { -1 };
+    std::atomic<int> eqSoloModule { -1 };
+    std::atomic<bool> deEssSolo { false };
     std::array<std::atomic<float>*, 5> pEqBandFreq {};
     std::array<std::atomic<float>*, 5> pEqBandGain {};
     // Filter-type parameters remain registered for preset/session compatibility.

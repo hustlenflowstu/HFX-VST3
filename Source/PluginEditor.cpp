@@ -494,15 +494,55 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     eqSoloButton.setClickingTogglesState(true);
     eqSoloButton.onClick = [this]
     {
-        processor.setEqSolo(eqSoloButton.getToggleState(), selectedEqBand);
-        eqSoloButton.setButtonText(eqSoloButton.getToggleState() ? "SOLO ON" : "SOLO SELECTED BAND");
+        const int mode = trackMode.getSelectedId();
+        const bool vocalPro = mode == 3;
+        const bool beatPro = mode == 4;
+        if (vocalPro && activeTab == 6)
+        {
+            processor.setDeEssSolo(eqSoloButton.getToggleState());
+            eqSoloButton.setButtonText(eqSoloButton.getToggleState()
+                ? "SOLO FREQ ON" : "SOLO SELECTED FREQ");
+            return;
+        }
+        int module = -1;
+        if (vocalPro)
+        {
+            const int map[] { -1, 0, -1, 1, 2, 3, -1, 4, -1 };
+            module = map[juce::jlimit(0, 8, activeTab)];
+        }
+        else if (beatPro)
+        {
+            const int map[] { -1, 0, -1, 1, 5, -1 };
+            module = map[juce::jlimit(0, 5, activeTab)];
+        }
+        processor.setEqSolo(eqSoloButton.getToggleState(), selectedEqBand, module);
+        eqSoloButton.setButtonText(eqSoloButton.getToggleState()
+            ? "SOLO ON" : "SOLO SELECTED BAND");
     };
     eqSoloButton.setColour(juce::TextButton::buttonOnColourId, HFXColours::orange);
     addAndMakeVisible(eqSoloButton);
     spectrumView.onBandSelected = [this](int band)
     {
         selectedEqBand = juce::jlimit(0, 4, band);
-        if (eqSoloButton.getToggleState()) processor.setEqSolo(true, selectedEqBand);
+        if (eqSoloButton.getToggleState())
+        {
+            const int mode = trackMode.getSelectedId();
+            int module = -1;
+            if (mode == 3)
+            {
+                const int map[] { -1, 0, -1, 1, 2, 3, -1, 4, -1 };
+                module = map[juce::jlimit(0, 8, activeTab)];
+            }
+            else if (mode == 4)
+            {
+                const int map[] { -1, 0, -1, 1, 5, -1 };
+                module = map[juce::jlimit(0, 5, activeTab)];
+            }
+            if (mode == 3 && activeTab == 6)
+                processor.setDeEssSolo(true);
+            else
+                processor.setEqSolo(true, selectedEqBand, module);
+        }
         rebuildAttachments();
         resized();
     };
@@ -765,7 +805,12 @@ void HFXAudioProcessorEditor::updateTabVisibility()
     if (proEqModule >= 0) displayMode = 0;
     spectrumView.setDisplayMode(displayMode);
     spectrumView.setVisible(!(mode <= 2 && (activeTab == 5 || activeTab == 6)));
-    eqSoloButton.setVisible(!vocalPro && !beatPro && activeTab == 0);
+    const bool vocalEqTab = vocalPro && (activeTab == 1 || activeTab == 3 || activeTab == 4 || activeTab == 5 || activeTab == 7);
+    const bool beatEqTab = beatPro && (activeTab == 1 || activeTab == 3 || activeTab == 4);
+    const bool deEssTab = vocalPro && activeTab == 6;
+    eqSoloButton.setVisible(vocalEqTab || beatEqTab || deEssTab || (!vocalPro && !beatPro && activeTab == 0));
+    eqSoloButton.setButtonText(deEssTab ? (processor.isDeEssSoloEnabled() ? "SOLO FREQ ON" : "SOLO SELECTED FREQ")
+        : (processor.isEqSoloEnabled() ? "SOLO ON" : "SOLO SELECTED BAND"));
     trackMode.setVisible(true); stemRole.setVisible(true); presetBox.setVisible(true);
     autoMix.setVisible(true); bypass.setVisible(true); status.setVisible(true);
     leftMeterText.setVisible(true); rightMeterText.setVisible(true); rmsText.setVisible(true);
@@ -779,11 +824,11 @@ void HFXAudioProcessorEditor::selectTab(int index)
     const int mode = trackMode.getSelectedId();
     const int visibleCount = mode == 3 ? 9 : (mode == 4 ? 6 : (drumBusEligible() ? 7 : 6));
     activeTab = juce::jlimit(0, visibleCount - 1, index);
-    if (activeTab != 0 && eqSoloButton.getToggleState())
+    if (eqSoloButton.getToggleState())
     {
         eqSoloButton.setToggleState(false, juce::dontSendNotification);
-        eqSoloButton.setButtonText("SOLO SELECTED BAND");
         processor.setEqSolo(false, selectedEqBand);
+        processor.setDeEssSolo(false);
     }
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setToggleState(i == activeTab, juce::dontSendNotification);
@@ -807,7 +852,11 @@ void HFXAudioProcessorEditor::selectTab(int index)
     if (proEqModule >= 0) displayMode = 0;
     spectrumView.setDisplayMode(displayMode);
     spectrumView.setVisible(!(mode <= 2 && (activeTab == 5 || activeTab == 6)));
-    eqSoloButton.setVisible(mode <= 2 && activeTab == 0);
+    const bool vocalEqTab = mode == 3 && (activeTab == 1 || activeTab == 3 || activeTab == 4 || activeTab == 5 || activeTab == 7);
+    const bool beatEqTab = mode == 4 && (activeTab == 1 || activeTab == 3 || activeTab == 4);
+    const bool deEssTab = mode == 3 && activeTab == 6;
+    eqSoloButton.setVisible(vocalEqTab || beatEqTab || deEssTab || (mode <= 2 && activeTab == 0));
+    eqSoloButton.setButtonText(deEssTab ? "SOLO SELECTED FREQ" : "SOLO SELECTED BAND");
     rebuildAttachments(); resized(); repaint();
 }
 
@@ -1787,16 +1836,19 @@ void HFXAudioProcessorEditor::resized()
 
     const int graphHeight = 320;
     spectrumView.setBounds(30, 185, getWidth() - 130, graphHeight);
-    spectrumView.setVisible(!((activeTab == 5 || activeTab == 6) && trackMode.getSelectedId() <= 2)
-        && !(trackMode.getSelectedId() == 4 && activeTab == 5));
+    spectrumView.setVisible(!((activeTab == 5 || activeTab == 6) && trackMode.getSelectedId() <= 2));
     const int graphBottom = 185 + graphHeight;
     const int utilityY = ((activeTab == 5 || activeTab == 6) && trackMode.getSelectedId() <= 2) ? getHeight() - 112 : graphBottom + 8;
     // Utility tab: lift Bypass slightly so it clears the lower-left HFX mark.
     // Keep the original position on every other tab and preserve all control sizing.
     const int bypassY = ((activeTab == 5 || activeTab == 6) && trackMode.getSelectedId() <= 2) ? utilityY - 26 : utilityY;
     bypass.setBounds(30, bypassY, 82, 22);
-    eqSoloButton.setBounds(120, utilityY, 142, 22);
-    eqSoloButton.setVisible(activeTab == 0);
+    eqSoloButton.setBounds(120, utilityY, 166, 22);
+    const int modeForSolo = trackMode.getSelectedId();
+    const bool vocalEqSoloTab = modeForSolo == 3 && (activeTab == 1 || activeTab == 3 || activeTab == 4 || activeTab == 5 || activeTab == 7);
+    const bool beatEqSoloTab = modeForSolo == 4 && (activeTab == 1 || activeTab == 3 || activeTab == 4);
+    const bool deEssSoloTab = modeForSolo == 3 && activeTab == 6;
+    eqSoloButton.setVisible(vocalEqSoloTab || beatEqSoloTab || deEssSoloTab || (modeForSolo <= 2 && activeTab == 0));
     status.setBounds(275, utilityY, juce::jmax(180, getWidth() - 565), 22);
     const int meterX = getWidth() - 282;
     leftMeterText.setBounds(meterX, utilityY, 252, 14);

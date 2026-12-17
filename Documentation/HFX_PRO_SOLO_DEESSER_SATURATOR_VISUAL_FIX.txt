@@ -1,0 +1,25 @@
+HFX PRO SOLO / DE-ESSER / SATURATOR VISUAL FIX — SOURCE CANDIDATE
+
+Changes:
+- Solo Selected Band button is hidden on Vocal Pro and Beat Pro Compressor tabs.
+- Solo Selected Band is available on every Pro EQ tab:
+  Vocal Pro Tone Shape, Static Clean, Spike Clean, Tonal Control, Vocal Dynamic;
+  Beat Pro Tone Shape, Static Clean, Resonance.
+- Solo filter follows the active module's own selected-band Frequency and Q,
+  using the independent Pro EQ parameter bank.
+- De-Esser tab reuses the Solo button as SOLO SELECTED FREQ. It auditions the
+  selected band-pass frequency without applying De-Esser attenuation.
+- De-Esser normal mode still applies threshold-triggered reduction capped by
+  Range. Frequency control updates the detector and monitor band.
+- Beat Pro Saturator spectrum/transfer graph is no longer hidden in resized().
+  It uses display mode 2, matching Vocal Pro Saturator.
+- Compressor tab does not display the Solo control.
+
+Test notes:
+- Source changes have been checked for expected declarations/usages.
+- Full JUCE Windows build has not been run in this environment; JUCE source
+  checkout is not present locally. Validate with GitHub Actions.
+- Test solo monitoring on each EQ module, then confirm the button turns off
+  when switching tabs.
+- On De-Esser, select around 5–9 kHz, enable SOLO SELECTED FREQ to hear the
+  detector band, then disable solo and set Threshold / Range for reduction.
