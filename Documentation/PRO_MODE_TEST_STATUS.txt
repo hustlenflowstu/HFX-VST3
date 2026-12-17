@@ -1,0 +1,35 @@
+HFX 1.0.0 — PRO MODE TEST CANDIDATE
+====================================
+
+This source candidate adds:
+- A dedicated optional stereo VST3 sidechain input bus.
+- Sidechain detector blend plus detector HPF/LPF controls (default 50 Hz / 200 Hz).
+- Safe fallback to internal compressor detection when the external sidechain is silent.
+- Dedicated Pro Vocal De-Esser controls and band-limited attenuation DSP.
+- Dedicated Pro Vocal Auto-Level controls and gain correction DSP.
+- UI parameter mapping for the Vocal Pro De-Esser and Vocal Dynamic tabs.
+- Separate role snapshot key ranges for Standard and Pro modes.
+- Pro mode tab labels and visibility retained for 9 Vocal Pro / 6 Beat Pro modules.
+- Pro preset variations now set the dedicated De-Esser / Auto-Level or sidechain parameters.
+
+IMPORTANT TEST STATUS
+---------------------
+This is a TEST CANDIDATE, not a verified release build.
+The source has NOT been compiled or run in a DAW in this environment.
+The current Pro Compressor, Tone EQ, Shaper, Surgical EQ, Surgical Dynamic EQ,
+Dynamic EQ and Saturator still rely in part on the existing shared processing
+engine and parameter banks. They are not yet a fully independent per-module
+parallel/serial Pro architecture. The sidechain is wired into the existing
+compressor detector; confirm the host exposes and routes the VST3 Sidechain bus.
+No Chorus, Flanger, Reverb or Delay modules were added.
+
+Build:
+- Open the project with CMake using JUCE 8.0.6.
+- Build the HFX_VST3 target in Visual Studio 2022 (x64).
+- Load the resulting VST3 in Ableton Live or another VST3 host.
+- For sidechain testing, enable the HFX Sidechain input bus in the host and route
+  a kick track to it. If no sidechain signal is connected, internal detection
+  should remain active.
+- Test Vocal Pro De-Esser and Vocal Dynamic with the dedicated controls.
+
+Project version remains 1.0.0.

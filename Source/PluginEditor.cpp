@@ -6,7 +6,7 @@ namespace
     inline bool isBeatModeId(int id) noexcept { return id == 2 || id == 4; }
     inline bool isProModeId(int id) noexcept { return id == 3 || id == 4; }
     inline bool isEqModule(int tab, bool pro) noexcept
-    { return pro ? (tab == 1 || tab == 3 || tab == 4 || tab == 5 || tab == 6) : tab == 0; }
+    { return pro ? (tab == 1 || tab == 3 || tab == 4 || tab == 5) : tab == 0; }
     const juce::StringArray vocalPresets = []
     {
         juce::StringArray a;
@@ -514,9 +514,10 @@ HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
 int HFXAudioProcessorEditor::getCurrentRoleStateKey() const noexcept
 {
     const int selectedRole = juce::jmax(1, stemRole.getSelectedId());
+    const int modeOffset = isProModeId(trackMode.getSelectedId()) ? 16 : 0;
     if (isBeatModeId(trackMode.getSelectedId()))
-        return 2 + juce::jlimit(0, 9, selectedRole - 1);
-    return juce::jlimit(0, 1, selectedRole - 1);
+        return modeOffset + 2 + juce::jlimit(0, 9, selectedRole - 1);
+    return modeOffset + juce::jlimit(0, 1, selectedRole - 1);
 }
 
 void HFXAudioProcessorEditor::saveCurrentRoleState()
@@ -757,7 +758,17 @@ void HFXAudioProcessorEditor::rebuildAttachments()
         if (!used) continue;
 
         juce::String parameterId;
-        if (isEqModule(activeTab, isProModeId(trackMode.getSelectedId())))
+        if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 6)
+        {
+            const char* proDeEssIds[] { "proDeEssFreq", "proDeEssThreshold", "proDeEssRange", "proDeEssRelease" };
+            parameterId = proDeEssIds[i];
+        }
+        else if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 7)
+        {
+            const char* proLevelIds[] { "proVocalTarget", "proVocalAmount", "proVocalSpeed", "proVocalAmount" };
+            parameterId = proLevelIds[i];
+        }
+        else if (isEqModule(activeTab, isProModeId(trackMode.getSelectedId())))
         {
             const juce::String suffix = juce::String(selectedEqBand);
             if (i == 0) parameterId = "eqBandFreq" + suffix;
@@ -788,8 +799,19 @@ void HFXAudioProcessorEditor::rebuildAttachments()
             else if (activeTab == 7) nameRow = 4;
             else nameRow = 0;
         }
-        knobLabels[(size_t)i].setText(names[(size_t)nameRow][(size_t)i],
-                                       juce::dontSendNotification);
+        if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 6)
+        {
+            const char* labels[] { "FREQUENCY", "THRESHOLD", "RANGE", "RELEASE" };
+            knobLabels[(size_t)i].setText(labels[i], juce::dontSendNotification);
+        }
+        else if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 7)
+        {
+            const char* labels[] { "TARGET", "AMOUNT", "SPEED", "AMOUNT" };
+            knobLabels[(size_t)i].setText(labels[i], juce::dontSendNotification);
+        }
+        else
+            knobLabels[(size_t)i].setText(names[(size_t)nameRow][(size_t)i],
+                                           juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
         if (activeTab == 3 || (isProModeId(trackMode.getSelectedId()) && activeTab == 2 && i < 3))
@@ -1496,6 +1518,32 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     set("utilityGain", utility);
     set("drumDrive", drumDrive); set("drumDamp", drumDamp); set("drumBoom", drumBoom);
     set("pan", 0.0f); set("monoFreq", 120.0f); set("haasMs", 0.0f);
+
+    if (trackMode.getSelectedId() == 3)
+    {
+        const float deEssFreqPro[10] { 6500.0f, 6800.0f, 7200.0f, 6100.0f, 7500.0f,
+                                       6400.0f, 7000.0f, 6200.0f, 7800.0f, 6700.0f };
+        const float deEssThresholdPro[10] { -26.0f, -24.0f, -28.0f, -22.0f, -30.0f,
+                                            -25.0f, -23.0f, -27.0f, -29.0f, -24.0f };
+        const float deEssRangePro[10] { 5.0f, 6.0f, 4.0f, 7.0f, 3.5f,
+                                        5.5f, 6.5f, 4.5f, 7.0f, 5.0f };
+        set("proDeEssFreq", deEssFreqPro[variation]);
+        set("proDeEssThreshold", deEssThresholdPro[variation]);
+        set("proDeEssRange", deEssRangePro[variation]);
+        set("proDeEssAttack", 1.0f + 0.2f * (float)(variation % 4));
+        set("proDeEssRelease", 55.0f + 12.0f * (float)(variation % 5));
+        set("proVocalTarget", -18.0f + 0.5f * (float)((variation % 5) - 2));
+        set("proVocalAmount", 0.30f + 0.05f * (float)(variation % 5));
+        set("proVocalSpeed", 180.0f + 35.0f * (float)(variation % 5));
+    }
+    else if (trackMode.getSelectedId() == 4)
+    {
+        // Beat Pro external detector defaults are tuned for kick-triggered 808 ducking.
+        set("sidechainEnable", 1.0f);
+        set("sidechainMix", 1.0f);
+        set("sidechainHPF", 50.0f + 5.0f * (float)(variation % 5));
+        set("sidechainLPF", 120.0f + 15.0f * (float)(variation % 5));
+    }
 
     processor.storeRoleSnapshot(getCurrentRoleStateKey(), safeId);
     status.setText(names[safeId - 1] + " LOADED — GUIDE-BASED STARTING MIX",
