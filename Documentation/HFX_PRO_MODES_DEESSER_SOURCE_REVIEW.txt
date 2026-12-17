@@ -1,0 +1,30 @@
+HFX PRO MODES + DE-ESSER — SOURCE REVIEW / CLEAN BUILD PACKAGE
+===============================================================
+
+This package is based on the latest uploaded HFX-VST3-main source.
+
+Confirmed in the source:
+- Track mode selector has VOCAL, BEAT, VOCAL PRO, and BEAT PRO.
+- Vocal Pro exposes 9 tabs:
+  COMP, TONE SHAPE, PAN & WIDTH, STATIC CLEAN, SPIKE CLEAN,
+  TONAL CTRL, DE-ESSER, VOCAL DYN, SATURATOR.
+- Beat Pro exposes 6 tabs:
+  COMP, TONE SHAPE, PAN & WIDTH, STATIC CLEAN, RESONANCE, SATURATOR.
+- De-Esser has a live spectrum view and FREQ / THRESHOLD / RANGE controls.
+- De-Esser parameters are 2.5 kHz–12 kHz, -60–0 dB threshold,
+  and 0–18 dB maximum range.
+- The De-Esser DSP uses a band-pass detector and split-band attenuation.
+- The workflow removes the build directory before configuring CMake.
+
+IMPORTANT DSP LIMITATION:
+The Pro tabs are separate UI workspaces, but the EQ-based tabs currently
+reuse shared EQ parameter banks / processing. They are not yet independent
+serial EQ instances. Compressor, stereo, and saturator Pro tabs also reuse
+existing processing banks. The De-Esser has dedicated parameters and DSP.
+This package must not be described as a fully independent multi-module Pro
+signal chain.
+
+BUILD STATUS:
+The earlier C2181 ordering error is not present in the current uploaded
+PluginEditor.cpp branch. This source has not been verified by a successful
+Windows VST3 build in this environment. Run GitHub Actions to confirm.
