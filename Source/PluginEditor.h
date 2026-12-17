@@ -45,7 +45,7 @@ private:
     juce::ComboBox trackMode, stemRole, presetBox;
     juce::TextButton autoMix { "AUTO-MIX" }, bypass { "BYPASS" };
     juce::TextButton eqSoloButton { "SOLO SELECTED BAND" };
-    std::array<juce::TextButton, 9> tabs;
+    std::array<juce::TextButton, 7> tabs;
     std::array<juce::Slider, 10> knobs;
     std::array<juce::Label, 10> knobLabels;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 10> attachments;
@@ -62,27 +62,23 @@ private:
     int autoMixAnimationFrame = 0;
     bool autoMixOverlayActive = false;
 
-    const std::array<std::array<const char*, 4>, 9> ids {{
+    const std::array<std::array<const char*, 4>, 7> ids {{
         {{ "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0" }},
         {{ "threshold", "ratio", "attack", "release" }},
         {{ "drive", "tone", "satMix", "satMix" }},
-        {{ "width", "leftPan", "rightPan", "haasMs" }},
+        {{ "width", "leftPan", "rightPan", "rightPan" }},
         {{ "inputGain", "ceiling", "limitRelease", "transient" }},
         {{ "utilityGain", "utilityGain", "utilityGain", "utilityGain" }},
-        {{ "drumDrive", "drumDamp", "drumBoom", "drumBoom" }},
-        {{ "threshold", "ratio", "attack", "release" }},
-        {{ "drive", "tone", "satMix", "satMix" }}
+        {{ "drumDrive", "drumDamp", "drumBoom", "drumBoom" }}
     }};
-    const std::array<std::array<const char*, 4>, 9> names {{
+    const std::array<std::array<const char*, 4>, 7> names {{
         {{ "FREQ", "GAIN", "Q", "DYNAMIC" }},
         {{ "THRESHOLD", "RATIO", "ATTACK", "RELEASE" }},
         {{ "DRIVE", "TONE", "MIX", "" }},
-        {{ "WIDTH", "PAN L", "PAN R", "HAAS" }},
+        {{ "WIDTH", "PAN L", "PAN R", "" }},
         {{ "INPUT GAIN", "CEILING", "RELEASE", "TRANSIENT" }},
         {{ "GAIN", "", "", "" }},
-        {{ "DRIVE", "DAMP", "BOOM", "" }},
-        {{ "THRESHOLD", "RATIO", "ATTACK", "RELEASE" }},
-        {{ "DRIVE", "TONE", "MIX", "" }}
+        {{ "DRIVE", "DAMP", "BOOM", "" }}
     }};
 
     void selectTab(int);

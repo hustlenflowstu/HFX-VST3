@@ -2,11 +2,7 @@
 
 namespace
 {
-    constexpr int panelModeCount = 9;
-    inline bool isBeatModeId(int id) noexcept { return id == 2 || id == 4; }
-    inline bool isProModeId(int id) noexcept { return id == 3 || id == 4; }
-    inline bool isEqModule(int tab, bool pro) noexcept
-    { return pro ? (tab == 1 || tab == 3 || tab == 4 || tab == 5) : tab == 0; }
+    constexpr int panelModeCount = 7;
     const juce::StringArray vocalPresets = []
     {
         juce::StringArray a;
@@ -351,8 +347,6 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
 
     trackMode.addItem("VOCAL", 1);
     trackMode.addItem("BEAT", 2);
-    trackMode.addItem("VOCAL PRO", 3);
-    trackMode.addItem("BEAT PRO", 4);
     if (auto* modeValue = processor.state().getRawParameterValue("trackMode"))
         trackMode.setSelectedId((int) std::round(modeValue->load()) + 1, juce::dontSendNotification);
     else
@@ -367,7 +361,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     {
         saveCurrentRoleState();
         const int selectedRole = stemRole.getSelectedId();
-        processor.setSelectedUiRole(isBeatModeId(trackMode.getSelectedId()), selectedRole);
+        processor.setSelectedUiRole(trackMode.getSelectedId() == 2, selectedRole);
         const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
         if (auto* roleParam = processor.state().getParameter("stemRole"))
             roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
@@ -383,7 +377,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         // Save the outgoing mode/role before changing the processor parameter.
         saveCurrentRoleState();
 
-        const int selectedMode = juce::jlimit(0, 3, trackMode.getSelectedId() - 1);
+        const int selectedMode = (trackMode.getSelectedId() == 2) ? 1 : 0;
         if (auto* modeParam = processor.state().getParameter("trackMode"))
             modeParam->setValueNotifyingHost(modeParam->convertTo0to1((float) selectedMode));
 
@@ -398,7 +392,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     // Keep the selector and the saved processor parameter synchronized.
     if (auto* modeParam = processor.state().getParameter("trackMode"))
     {
-        const int initialMode = juce::jlimit(0, 3, trackMode.getSelectedId() - 1);
+        const int initialMode = (trackMode.getSelectedId() == 2) ? 1 : 0;
         modeParam->setValueNotifyingHost(modeParam->convertTo0to1((float) initialMode));
     }
     refreshRoleChoices();
@@ -443,7 +437,7 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(bypass);
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.state(), "bypass", bypass);
 
-    const juce::String tabNames[] { "EQ", "COMPRESSOR", "SATURATOR", "PAN & WIDTH", "LIMITER", "UTILITY", "DRUM BUS", "PRO 8", "PRO 9" };
+    const juce::String tabNames[] { "EQ", "COMPRESSOR", "SATURATOR", "PAN & WIDTH", "LIMITER", "UTILITY", "DRUM BUS" };
     for (int i = 0; i < panelModeCount; ++i)
     {
         tabs[(size_t)i].setButtonText(tabNames[i]);
@@ -514,10 +508,9 @@ HFXAudioProcessorEditor::~HFXAudioProcessorEditor()
 int HFXAudioProcessorEditor::getCurrentRoleStateKey() const noexcept
 {
     const int selectedRole = juce::jmax(1, stemRole.getSelectedId());
-    const int modeOffset = isProModeId(trackMode.getSelectedId()) ? 16 : 0;
-    if (isBeatModeId(trackMode.getSelectedId()))
-        return modeOffset + 2 + juce::jlimit(0, 9, selectedRole - 1);
-    return modeOffset + juce::jlimit(0, 1, selectedRole - 1);
+    if (trackMode.getSelectedId() == 2)
+        return 2 + juce::jlimit(0, 9, selectedRole - 1);
+    return juce::jlimit(0, 1, selectedRole - 1);
 }
 
 void HFXAudioProcessorEditor::saveCurrentRoleState()
@@ -538,9 +531,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     const auto setPresetPlaceholder = [this]()
     {
         // Keep the role-specific title visible while no actual preset is selected.
-        presetBox.setText((trackMode.getSelectedId() == 3 ? "VOCAL PRO PRESETS"
-            : (trackMode.getSelectedId() == 4 ? "BEAT PRO PRESETS" : stemRole.getText() + " PRESETS")),
-            juce::dontSendNotification);
+        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
     };
 
     if (!hasSavedRoleState)
@@ -585,7 +576,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
 
 void HFXAudioProcessorEditor::refreshRoleChoices()
 {
-    const bool beat = isBeatModeId(trackMode.getSelectedId());
+    const bool beat = trackMode.getSelectedId() == 2;
     const int previousRole = stemRole.getSelectedId();
     const int savedUiRole = processor.getSelectedUiRole(beat);
     stemRole.onChange = nullptr;
@@ -621,7 +612,7 @@ void HFXAudioProcessorEditor::refreshRoleChoices()
     {
         saveCurrentRoleState();
         const int selectedRole = stemRole.getSelectedId();
-        processor.setSelectedUiRole(isBeatModeId(trackMode.getSelectedId()), selectedRole);
+        processor.setSelectedUiRole(trackMode.getSelectedId() == 2, selectedRole);
         const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
         if (auto* roleParam = processor.state().getParameter("stemRole"))
             roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
@@ -637,7 +628,7 @@ void HFXAudioProcessorEditor::refreshRoleChoices()
 
 void HFXAudioProcessorEditor::refreshPresetChoices()
 {
-    const bool beat = isBeatModeId(trackMode.getSelectedId());
+    const bool beat = trackMode.getSelectedId() == 2;
     presetBox.onChange = nullptr;
     presetBox.clear(juce::dontSendNotification);
     const auto& choices = beat ? beatPresets : vocalPresets;
@@ -648,69 +639,57 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         const int first = category * 10;
         for (int i = 0; i < 10; ++i)
             presetBox.addItem(choices[first + i], first + i + 1);
-        presetBox.setText((trackMode.getSelectedId() == 3 ? "VOCAL PRO PRESETS"
-            : (trackMode.getSelectedId() == 4 ? "BEAT PRO PRESETS" : stemRole.getText() + " PRESETS")),
-            juce::dontSendNotification);
+        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
     }
     else
     {
         for (int i = 0; i < choices.size(); ++i) presetBox.addItem(choices[i], i + 1);
-        presetBox.setText(trackMode.getSelectedId() == 3 ? "VOCAL PRO PRESETS" : "VOCAL MIX PRESETS",
-                          juce::dontSendNotification);
+        presetBox.setText("VOCAL MIX PRESETS", juce::dontSendNotification);
     }
     presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) applyPreset(presetBox.getSelectedId()); };
 }
 
 bool HFXAudioProcessorEditor::drumBusEligible() const noexcept
 {
-    return isBeatModeId(trackMode.getSelectedId()) && stemRole.getSelectedId() >= 1
+    return trackMode.getSelectedId() == 2 && stemRole.getSelectedId() >= 1
         && stemRole.getSelectedId() <= 6;
 }
 
 void HFXAudioProcessorEditor::updateTabVisibility()
 {
-    const bool beat = isBeatModeId(trackMode.getSelectedId());
-    const bool pro = isProModeId(trackMode.getSelectedId());
-    const bool drumOnly = !pro && drumBusEligible();
-    const bool bassMelodyOnly = beat && !pro
+    const bool drumOnly = drumBusEligible();
+    const bool bassMelodyOnly = trackMode.getSelectedId() == 2
         && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() >= 8);
-    const juce::String vocalProNames[] {
-        "COMPRESSOR", "TONE EQ", "SHAPER", "SURGICAL EQ",
-        "SURGICAL DYNAMIC", "DYNAMIC EQ", "DE-ESSER", "VOCAL DYNAMIC", "SATURATOR"
-    };
-    const juce::String beatProNames[] {
-        "COMPRESSOR", "TONE EQ", "SHAPER", "SURGICAL EQ",
-        "DYNAMIC EQ", "SATURATOR"
-    };
-    const juce::String standardNames[] {
-        "EQ", "COMPRESSOR", "SATURATOR", "PAN & WIDTH", "LIMITER", "UTILITY", "DRUM BUS"
-    };
-    const int visibleTabs = pro ? (trackMode.getSelectedId() == 3 ? 9 : 6) : 7;
     for (int i = 0; i < panelModeCount; ++i)
     {
-        const bool visible = pro ? (i < visibleTabs)
-            : (i < 7 && (drumOnly ? (i == 0 || i == 3 || i == 6)
-                : (bassMelodyOnly ? (i <= 3) : (i < 6))));
+        const bool visible = drumOnly ? (i == 0 || i == 3 || i == 6)
+            : (bassMelodyOnly ? (i >= 0 && i <= 3) : (i < 6));
         tabs[(size_t)i].setVisible(visible);
-        if (pro && i < visibleTabs)
-            tabs[(size_t)i].setButtonText(trackMode.getSelectedId() == 3
-                ? vocalProNames[i] : beatProNames[i]);
-        else if (!pro && i < 7)
-            tabs[(size_t)i].setButtonText(standardNames[i]);
     }
-    if ((!pro && drumOnly && activeTab != 0 && activeTab != 3 && activeTab != 6)
-        || (!pro && bassMelodyOnly && activeTab > 3)
-        || (!pro && !drumOnly && activeTab == 6)
-        || (pro && activeTab >= visibleTabs))
+    if (drumOnly && activeTab != 0 && activeTab != 3 && activeTab != 6)
+        activeTab = 0;
+    if (bassMelodyOnly && activeTab > 3)
+        activeTab = 0;
+    if (!drumOnly && activeTab == 6)
         activeTab = 0;
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setToggleState(i == activeTab, juce::dontSendNotification);
-    spectrumView.setDisplayMode(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())) ? 0 : activeTab);
-    spectrumView.setVisible(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())));
-    eqSoloButton.setVisible(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())));
-    trackMode.setVisible(true); stemRole.setVisible(true); presetBox.setVisible(true);
-    autoMix.setVisible(true); bypass.setVisible(true); status.setVisible(true);
-    leftMeterText.setVisible(true); rightMeterText.setVisible(true); rmsText.setVisible(true);
+    spectrumView.setDisplayMode(activeTab);
+    spectrumView.setVisible(activeTab != 5 && activeTab != 6);
+    eqSoloButton.setVisible(activeTab == 0);
+
+    // Refresh every tab-dependent component when the beat role changes.
+    // This prevents Drum Bus controls/bounds remaining visible after a role switch.
+    trackMode.setVisible(true);
+    stemRole.setVisible(true);
+    presetBox.setVisible(true);
+    autoMix.setVisible(true);
+    bypass.setVisible(true);
+    status.setVisible(true);
+    leftMeterText.setVisible(true);
+    rightMeterText.setVisible(true);
+    rmsText.setVisible(true);
+
     rebuildAttachments();
     resized();
     repaint();
@@ -718,18 +697,14 @@ void HFXAudioProcessorEditor::updateTabVisibility()
 
 void HFXAudioProcessorEditor::selectTab(int index)
 {
-    const bool pro = isProModeId(trackMode.getSelectedId());
-    const bool beat = isBeatModeId(trackMode.getSelectedId());
-    const bool drumOnly = !pro && drumBusEligible();
-    const bool bassMelodyOnly = beat && !pro
+    const bool drumOnly = drumBusEligible();
+    const bool bassMelodyOnly = trackMode.getSelectedId() == 2
         && (stemRole.getSelectedId() == 7 || stemRole.getSelectedId() >= 8);
-    const int maxTab = pro ? (trackMode.getSelectedId() == 3 ? 8 : 5)
-        : (drumOnly ? 6 : (bassMelodyOnly ? 3 : 5));
+    const int maxTab = drumOnly ? 6 : (bassMelodyOnly ? 3 : 5);
     activeTab = juce::jlimit(0, maxTab, index);
-    if (trackMode.getSelectedId() == 3 && activeTab == 6)
-        selectedEqBand = 3; // De-Esser focuses the upper sibilance band.
-    if (drumOnly && activeTab != 0 && activeTab != 3 && activeTab != 6) activeTab = 0;
-    if (!isEqModule(activeTab, isProModeId(trackMode.getSelectedId())) && eqSoloButton.getToggleState())
+    if (drumOnly && activeTab != 0 && activeTab != 3 && activeTab != 6)
+        activeTab = 0;
+    if (activeTab != 0 && eqSoloButton.getToggleState())
     {
         eqSoloButton.setToggleState(false, juce::dontSendNotification);
         eqSoloButton.setButtonText("SOLO SELECTED BAND");
@@ -737,13 +712,21 @@ void HFXAudioProcessorEditor::selectTab(int index)
     }
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setToggleState(i == activeTab, juce::dontSendNotification);
-    spectrumView.setDisplayMode(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())) ? 0 : activeTab);
-    spectrumView.setVisible(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())));
-    trackMode.setVisible(true); stemRole.setVisible(true); presetBox.setVisible(true);
-    autoMix.setVisible(true); bypass.setVisible(true); status.setVisible(true);
-    leftMeterText.setVisible(true); rightMeterText.setVisible(true); rmsText.setVisible(true);
-    eqSoloButton.setVisible(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())));
-    rebuildAttachments(); resized(); repaint();
+    spectrumView.setDisplayMode(activeTab);
+    spectrumView.setVisible(activeTab != 5 && activeTab != 6);
+    trackMode.setVisible(true);
+    stemRole.setVisible(true);
+    presetBox.setVisible(true);
+    autoMix.setVisible(true);
+    bypass.setVisible(true);
+    status.setVisible(true);
+    leftMeterText.setVisible(true);
+    rightMeterText.setVisible(true);
+    rmsText.setVisible(true);
+    eqSoloButton.setVisible(activeTab == 0);
+    rebuildAttachments();
+    resized();
+    repaint();
 }
 
 void HFXAudioProcessorEditor::rebuildAttachments()
@@ -751,24 +734,14 @@ void HFXAudioProcessorEditor::rebuildAttachments()
     for (auto& attachment : attachments) attachment.reset();
     for (int i = 0; i < 10; ++i)
     {
-        const int visibleCount = 4;
+        const int visibleCount = activeTab == 5 ? 1 : (activeTab == 6 ? 3 : ((activeTab == 2 || activeTab == 3) ? 3 : 4));
         const bool used = i < visibleCount;
         knobLabels[(size_t)i].setVisible(used);
         knobs[(size_t)i].setVisible(used);
         if (!used) continue;
 
         juce::String parameterId;
-        if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 6)
-        {
-            const char* proDeEssIds[] { "proDeEssFreq", "proDeEssThreshold", "proDeEssRange", "proDeEssRelease" };
-            parameterId = proDeEssIds[i];
-        }
-        else if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 7)
-        {
-            const char* proLevelIds[] { "proVocalTarget", "proVocalAmount", "proVocalSpeed", "proVocalAmount" };
-            parameterId = proLevelIds[i];
-        }
-        else if (isEqModule(activeTab, isProModeId(trackMode.getSelectedId())))
+        if (activeTab == 0)
         {
             const juce::String suffix = juce::String(selectedEqBand);
             if (i == 0) parameterId = "eqBandFreq" + suffix;
@@ -777,52 +750,16 @@ void HFXAudioProcessorEditor::rebuildAttachments()
             else parameterId = "eqBandDynamic" + suffix;
         }
         else
-        {
-            int row = activeTab;
-            if (isProModeId(trackMode.getSelectedId()))
-            {
-                if (activeTab == 0) row = 1;                    // Pro Compressor
-                else if (activeTab == 2) row = 3;                   // Shaper
-                else if (activeTab == 8 || (trackMode.getSelectedId() == 4 && activeTab == 5)) row = 2; // Saturator
-                else if (activeTab == 7) row = 4;                   // Vocal Dynamic: limiter/transient control
-                else row = 0;                                       // Tone / Surgical / Dynamic EQ / De-esser
-            }
-            parameterId = ids[(size_t)row][(size_t)i];
-        }
+            parameterId = ids[(size_t)activeTab][(size_t)i];
 
-        int nameRow = activeTab;
-        if (isProModeId(trackMode.getSelectedId()))
-        {
-            if (activeTab == 0) nameRow = 1;
-            else if (activeTab == 2) nameRow = 3;
-            else if (activeTab == 8 || (trackMode.getSelectedId() == 4 && activeTab == 5)) nameRow = 2;
-            else if (activeTab == 7) nameRow = 4;
-            else nameRow = 0;
-        }
-        if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 6)
-        {
-            const char* labels[] { "FREQUENCY", "THRESHOLD", "RANGE", "RELEASE" };
-            knobLabels[(size_t)i].setText(labels[i], juce::dontSendNotification);
-        }
-        else if (isProModeId(trackMode.getSelectedId()) && trackMode.getSelectedId() == 3 && activeTab == 7)
-        {
-            const char* labels[] { "TARGET", "AMOUNT", "SPEED", "AMOUNT" };
-            knobLabels[(size_t)i].setText(labels[i], juce::dontSendNotification);
-        }
-        else
-            knobLabels[(size_t)i].setText(names[(size_t)nameRow][(size_t)i],
-                                           juce::dontSendNotification);
+        knobLabels[(size_t)i].setText(names[(size_t)activeTab][(size_t)i],
+                                       juce::dontSendNotification);
         attachments[(size_t)i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.state(), parameterId, knobs[(size_t)i]);
-        if (activeTab == 3 || (isProModeId(trackMode.getSelectedId()) && activeTab == 2 && i < 3))
+        if (activeTab == 3)
         {
             knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String((int)std::round(value * 100.0)) + "%"; };
             knobs[(size_t)i].valueFromTextFunction = [](const juce::String& text) { return text.getDoubleValue() / 100.0; };
-        }
-        else if (isProModeId(trackMode.getSelectedId()) && activeTab == 2 && i == 3)
-        {
-            knobs[(size_t)i].textFromValueFunction = [](double value) { return juce::String(value, 1) + " ms"; };
-            knobs[(size_t)i].valueFromTextFunction = [](const juce::String& text) { return text.getDoubleValue(); };
         }
     }
 }
@@ -835,7 +772,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         0.0f, -2.5f, 2.0f, -4.0f, 1.0f,
         -1.2f, 3.0f, -3.0f, 1.8f, -0.5f
     };
-    const bool beat = isBeatModeId(trackMode.getSelectedId());
+    const bool beat = trackMode.getSelectedId() == 2;
     const int safeId = juce::jlimit(1, beat ? 80 : 40, id);
     const int category = (safeId - 1) / 10;
     const int variation = (safeId - 1) % 10;
@@ -1495,20 +1432,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     if (beat && category == 6)
         set("eqBandDynamic2", bassBand3Dynamic[variation]);
 
-    // Vocal Pro de-essing is implemented with the existing dynamic EQ engine:
-    // a focused upper-presence band with level-dependent attenuation.
-    if (trackMode.getSelectedId() == 3)
-    {
-        const float deEssFreq[10] { 6200.0f, 6500.0f, 6800.0f, 5900.0f, 7200.0f,
-                                    6400.0f, 7000.0f, 6100.0f, 7500.0f, 6600.0f };
-        const float deEssDepth[10] { 4.0f, 5.0f, 3.5f, 6.0f, 3.0f,
-                                     4.5f, 5.5f, 3.5f, 4.0f, 5.0f };
-        set("eqBandFreq3", deEssFreq[variation]);
-        set("eqBandGain3", -1.0f);
-        set("eqBandQ3", 2.2f);
-        set("eqBandDynamic3", deEssDepth[variation]);
-    }
-
     set("threshold", threshold); set("ratio", ratio);
     set("attack", attack); set("release", release);
     set("drive", drive); set("tone", tone); set("satMix", satMix);
@@ -1518,32 +1441,6 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     set("utilityGain", utility);
     set("drumDrive", drumDrive); set("drumDamp", drumDamp); set("drumBoom", drumBoom);
     set("pan", 0.0f); set("monoFreq", 120.0f); set("haasMs", 0.0f);
-
-    if (trackMode.getSelectedId() == 3)
-    {
-        const float deEssFreqPro[10] { 6500.0f, 6800.0f, 7200.0f, 6100.0f, 7500.0f,
-                                       6400.0f, 7000.0f, 6200.0f, 7800.0f, 6700.0f };
-        const float deEssThresholdPro[10] { -26.0f, -24.0f, -28.0f, -22.0f, -30.0f,
-                                            -25.0f, -23.0f, -27.0f, -29.0f, -24.0f };
-        const float deEssRangePro[10] { 5.0f, 6.0f, 4.0f, 7.0f, 3.5f,
-                                        5.5f, 6.5f, 4.5f, 7.0f, 5.0f };
-        set("proDeEssFreq", deEssFreqPro[variation]);
-        set("proDeEssThreshold", deEssThresholdPro[variation]);
-        set("proDeEssRange", deEssRangePro[variation]);
-        set("proDeEssAttack", 1.0f + 0.2f * (float)(variation % 4));
-        set("proDeEssRelease", 55.0f + 12.0f * (float)(variation % 5));
-        set("proVocalTarget", -18.0f + 0.5f * (float)((variation % 5) - 2));
-        set("proVocalAmount", 0.30f + 0.05f * (float)(variation % 5));
-        set("proVocalSpeed", 180.0f + 35.0f * (float)(variation % 5));
-    }
-    else if (trackMode.getSelectedId() == 4)
-    {
-        // Beat Pro external detector defaults are tuned for kick-triggered 808 ducking.
-        set("sidechainEnable", 1.0f);
-        set("sidechainMix", 1.0f);
-        set("sidechainHPF", 50.0f + 5.0f * (float)(variation % 5));
-        set("sidechainLPF", 120.0f + 15.0f * (float)(variation % 5));
-    }
 
     processor.storeRoleSnapshot(getCurrentRoleStateKey(), safeId);
     status.setText(names[safeId - 1] + " LOADED — GUIDE-BASED STARTING MIX",
@@ -1591,7 +1488,7 @@ void HFXAudioProcessorEditor::timerCallback()
         presetBox.setEnabled(true);
         autoMix.setEnabled(true);
         const auto result = processor.takeAutoMixResult();
-        const bool beatMode = isBeatModeId(trackMode.getSelectedId());
+        const bool beatMode = trackMode.getSelectedId() == 2;
         int category = 0;
         if (beatMode)
             category = stemRole.getSelectedId() >= 8 ? 7 : juce::jlimit(0, 7, stemRole.getSelectedId() - 1);
@@ -1733,25 +1630,21 @@ void HFXAudioProcessorEditor::resized()
     presetBox.setVisible(true);
     autoMix.setBounds(getWidth() - 148, 18, 128, 36);
     const int tabY = 91, tabHeight = 38, tabGap = 5;
-    int visibleTabCount = 7;
-    if (isProModeId(trackMode.getSelectedId()))
-        visibleTabCount = trackMode.getSelectedId() == 3 ? 9 : 6;
-    const int tabWidth = (getWidth() - 40 - tabGap * (visibleTabCount - 1)) / visibleTabCount;
+    const int tabWidth = (getWidth() - 40 - tabGap * 6) / 7;
     for (int i = 0; i < panelModeCount; ++i)
         tabs[(size_t)i].setBounds(20 + i * (tabWidth + tabGap), tabY, tabWidth, tabHeight);
 
     const int graphHeight = 320;
     spectrumView.setBounds(30, 185, getWidth() - 130, graphHeight);
-    spectrumView.setVisible(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())));
+    spectrumView.setVisible(activeTab != 5 && activeTab != 6);
     const int graphBottom = 185 + graphHeight;
-    const bool compactBottomModule = !isProModeId(trackMode.getSelectedId())
-        && (activeTab == 5 || activeTab == 6);
-    const int utilityY = compactBottomModule ? getHeight() - 112 : graphBottom + 8;
-    // Utility / Drum Bus: lift Bypass slightly so it clears the lower-left HFX mark.
-    const int bypassY = compactBottomModule ? utilityY - 26 : utilityY;
+    const int utilityY = (activeTab == 5 || activeTab == 6) ? getHeight() - 112 : graphBottom + 8;
+    // Utility tab: lift Bypass slightly so it clears the lower-left HFX mark.
+    // Keep the original position on every other tab and preserve all control sizing.
+    const int bypassY = (activeTab == 5 || activeTab == 6) ? utilityY - 26 : utilityY;
     bypass.setBounds(30, bypassY, 82, 22);
     eqSoloButton.setBounds(120, utilityY, 142, 22);
-    eqSoloButton.setVisible(isEqModule(activeTab, isProModeId(trackMode.getSelectedId())));
+    eqSoloButton.setVisible(activeTab == 0);
     status.setBounds(275, utilityY, juce::jmax(180, getWidth() - 565), 22);
     const int meterX = getWidth() - 282;
     leftMeterText.setBounds(meterX, utilityY, 252, 14);
@@ -1763,20 +1656,18 @@ void HFXAudioProcessorEditor::resized()
     const int startX = 105;
     for (int i = 0; i < 10; ++i)
     {
-        const bool used = i < 4;
+        const bool used = i < (activeTab == 5 ? 1 : (activeTab == 6 ? 3 : 4));
         if (!used)
         {
             knobLabels[(size_t)i].setBounds(0, 0, 0, 0);
             knobs[(size_t)i].setBounds(0, 0, 0, 0);
             continue;
         }
-        const int x = compactBottomModule && activeTab == 5 ? (getWidth() - 300) / 2 : startX + i * cell;
-        const int y = compactBottomModule ? (activeTab == 5 ? 280 : 350) : graphBottom + 48;
-        knobLabels[(size_t)i].setBounds(x, y, compactBottomModule && activeTab == 5 ? 300 : cell - 8,
-                                        compactBottomModule && activeTab == 5 ? 24 : 16);
-        knobs[(size_t)i].setBounds(compactBottomModule && activeTab == 5 ? (getWidth() - 190) / 2 : x + (cell - 84) / 2,
-                                   y + (compactBottomModule && activeTab == 5 ? 30 : 14),
-                                   compactBottomModule && activeTab == 5 ? 190 : 84,
-                                   compactBottomModule && activeTab == 5 ? 190 : 84);
+        const int x = activeTab == 5 ? (getWidth() - 300) / 2 : startX + i * cell;
+        const int y = activeTab == 5 ? 280 : (activeTab == 6 ? 350 : graphBottom + 48);
+        knobLabels[(size_t)i].setBounds(x, y, activeTab == 5 ? 300 : cell - 8, activeTab == 5 ? 24 : 16);
+        knobs[(size_t)i].setBounds(activeTab == 5 ? (getWidth() - 190) / 2 : x + (cell - 84) / 2,
+                                   y + (activeTab == 5 ? 30 : 14),
+                                   activeTab == 5 ? 190 : 84, activeTab == 5 ? 190 : 84);
     }
 }

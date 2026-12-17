@@ -114,7 +114,6 @@ float HFXAudioProcessor::Biquad::magnitudeAt(double sr, float frequencyHz) const
 HFXAudioProcessor::HFXAudioProcessor()
     : AudioProcessor(BusesProperties()
         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-        .withInput("Sidechain", juce::AudioChannelSet::stereo(), true)
         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "HFX_STATE", makeParameters())
 {
@@ -133,18 +132,6 @@ HFXAudioProcessor::HFXAudioProcessor()
     pRatio = apvts.getRawParameterValue("ratio");
     pAttack = apvts.getRawParameterValue("attack");
     pRelease = apvts.getRawParameterValue("release");
-    pProDeEssFreq = apvts.getRawParameterValue("proDeEssFreq");
-    pProDeEssThreshold = apvts.getRawParameterValue("proDeEssThreshold");
-    pProDeEssRange = apvts.getRawParameterValue("proDeEssRange");
-    pProDeEssAttack = apvts.getRawParameterValue("proDeEssAttack");
-    pProDeEssRelease = apvts.getRawParameterValue("proDeEssRelease");
-    pProVocalTarget = apvts.getRawParameterValue("proVocalTarget");
-    pProVocalAmount = apvts.getRawParameterValue("proVocalAmount");
-    pProVocalSpeed = apvts.getRawParameterValue("proVocalSpeed");
-    pSidechainEnable = apvts.getRawParameterValue("sidechainEnable");
-    pSidechainMix = apvts.getRawParameterValue("sidechainMix");
-    pSidechainHPF = apvts.getRawParameterValue("sidechainHPF");
-    pSidechainLPF = apvts.getRawParameterValue("sidechainLPF");
     pDrive = apvts.getRawParameterValue("drive");
     pTone = apvts.getRawParameterValue("tone");
     pWarmth = apvts.getRawParameterValue("warmth");
@@ -204,19 +191,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
     f("ratio", "Ratio", { 1.0f, 20.0f, 0.1f }, 4.0f, ":1");
     f("attack", "Attack", { 0.1f, 100.0f, 0.1f }, 12.0f, "ms");
     f("release", "Release", { 5.0f, 500.0f, 1.0f }, 90.0f, "ms");
-    // Pro-only dynamics modules: dedicated sibilance control and vocal auto-level.
-    f("proDeEssFreq", "Pro De-Esser Frequency", { 4000.0f, 12000.0f, 10.0f, 0.35f }, 7000.0f, "Hz");
-    f("proDeEssThreshold", "Pro De-Esser Threshold", { -60.0f, 0.0f, 0.1f }, -24.0f, "dB");
-    f("proDeEssRange", "Pro De-Esser Range", { 0.0f, 18.0f, 0.1f }, 6.0f, "dB");
-    f("proDeEssAttack", "Pro De-Esser Attack", { 0.1f, 20.0f, 0.1f }, 1.0f, "ms");
-    f("proDeEssRelease", "Pro De-Esser Release", { 10.0f, 250.0f, 1.0f }, 70.0f, "ms");
-    f("proVocalTarget", "Pro Vocal Auto-Level Target", { -30.0f, -6.0f, 0.1f }, -18.0f, "dB");
-    f("proVocalAmount", "Pro Vocal Auto-Level Amount", { 0.0f, 1.0f, 0.01f }, 0.0f);
-    f("proVocalSpeed", "Pro Vocal Auto-Level Speed", { 20.0f, 1000.0f, 1.0f }, 250.0f, "ms");
-    params.push_back(std::make_unique<AudioParameterBool>(ParameterID { "sidechainEnable", 1 }, "External Sidechain Enable", true));
-    f("sidechainMix", "External Sidechain Mix", { 0.0f, 1.0f, 0.01f }, 1.0f);
-    f("sidechainHPF", "Sidechain Detector HPF", { 20.0f, 300.0f, 1.0f }, 50.0f, "Hz");
-    f("sidechainLPF", "Sidechain Detector LPF", { 100.0f, 1000.0f, 1.0f }, 200.0f, "Hz");
     f("drive", "Drive", { 0.0f, 24.0f, 0.1f }, 3.0f, "dB");
     f("tone", "Tone", { -1.0f, 1.0f, 0.01f }, 0.0f);
     f("warmth", "Warmth", { 0.0f, 1.0f, 0.01f }, 0.0f);
@@ -238,7 +212,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
     f("drumBoom", "Drum Bus Boom", { 0.0f, 100.0f, 0.1f }, 0.0f, "%");
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "trackMode", 1 }, "Track Mode",
-        StringArray { "Vocal", "Beat", "Vocal Pro", "Beat Pro" }, 0));
+        StringArray { "Vocal", "Beat" }, 0));
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "stemRole", 1 }, "Beat Stem Role",
         StringArray { "Kick", "Snare", "Percussion", "Closed Hat", "Open Hat",
@@ -257,11 +231,6 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     for (auto& filter : drumDampFilters) filter.reset();
     for (auto& filter : drumBoomFilters) filter.reset();
     compEnvelope = { 0.0f, 0.0f };
-    deEssEnvelope = { 0.0f, 0.0f };
-    sidechainLowState = { 0.0f, 0.0f };
-    sidechainHighState = { 0.0f, 0.0f };
-    vocalLevelEnvelope = { 0.0f, 0.0f };
-    for (auto& f : deEssFilters) f.reset();
     limiterGain = { 1.0f, 1.0f };
     utilityGainSmoothed = 1.0f;
     drumDriveSmoothed = 1.135f;
@@ -302,11 +271,8 @@ bool HFXAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto in = layouts.getMainInputChannelSet();
     const auto out = layouts.getMainOutputChannelSet();
-    const auto sidechain = layouts.getChannelSet(true, 1);
     return in == out
-        && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo())
-        && (sidechain.isDisabled() || sidechain == juce::AudioChannelSet::mono()
-            || sidechain == juce::AudioChannelSet::stereo());
+        && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
 }
 
 void HFXAudioProcessor::updateParameters()
@@ -354,10 +320,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int channels = juce::jmin(2, buffer.getNumChannels());
     const int samples = buffer.getNumSamples();
     if (channels == 0 || samples == 0) return;
-    auto sidechainBuffer = getBusBuffer(buffer, true, 1);
-    const bool hasExternalSidechain = isBusesLayoutSupported(getBusesLayout())
-        && getBus(true, 1)->isEnabled() && sidechainBuffer.getNumChannels() > 0
-        && pSidechainEnable != nullptr && pSidechainEnable->load(std::memory_order_relaxed) > 0.5f;
 
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c)
         buffer.clear(c, 0, samples);
@@ -423,19 +385,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
     auto* left = buffer.getWritePointer(0);
     auto* right = channels > 1 ? buffer.getWritePointer(1) : nullptr;
-    const int sidechainChannels = sidechainBuffer.getNumChannels();
-    const float* sidechainL = hasExternalSidechain ? sidechainBuffer.getReadPointer(0) : nullptr;
-    const float* sidechainR = hasExternalSidechain && sidechainChannels > 1
-        ? sidechainBuffer.getReadPointer(1) : sidechainL;
-    const float sidechainMix = pSidechainMix != nullptr
-        ? juce::jlimit(0.0f, 1.0f, pSidechainMix->load(std::memory_order_relaxed)) : 1.0f;
-    const float scHPF = pSidechainHPF != nullptr ? pSidechainHPF->load() : 50.0f;
-    const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
-    const float scLPF = pSidechainLPF != nullptr ? pSidechainLPF->load() : 200.0f;
-    const float scLowCoeff = std::exp(-juce::MathConstants<float>::twoPi
-        * juce::jlimit(100.0f, 1000.0f, scLPF) / safeSampleRate);
-    const float scHighCoeff = std::exp(-juce::MathConstants<float>::twoPi
-        * juce::jlimit(20.0f, 300.0f, scHPF) / safeSampleRate);
     const float inputGain = juce::Decibels::decibelsToGain(pInputGain->load(std::memory_order_relaxed));
     const float drive = juce::Decibels::decibelsToGain(pDrive->load(std::memory_order_relaxed));
     const float satMix = pSatMix->load(std::memory_order_relaxed);
@@ -446,23 +395,9 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // existing parameter ranges and fixed 6 dB soft-knee character.
     const float attackMs = juce::jlimit(0.1f, 100.0f, pAttack->load(std::memory_order_relaxed));
     const float releaseMs = juce::jlimit(5.0f, 500.0f, pRelease->load(std::memory_order_relaxed));
+    const float safeSampleRate = (float)juce::jmax(1000.0, sampleRateHz);
     const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * safeSampleRate));
     const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * safeSampleRate));
-    const int activeModeIndex = (int)std::round(pTrackMode->load(std::memory_order_relaxed));
-    const bool vocalProMode = activeModeIndex == 2;
-    const float deEssFreq = pProDeEssFreq->load(std::memory_order_relaxed);
-    const float deEssThreshold = pProDeEssThreshold->load(std::memory_order_relaxed);
-    const float deEssRange = pProDeEssRange->load(std::memory_order_relaxed);
-    const float deEssAttackCoeff = std::exp(-1.0f / (0.001f
-        * pProDeEssAttack->load(std::memory_order_relaxed) * safeSampleRate));
-    const float deEssReleaseCoeff = std::exp(-1.0f / (0.001f
-        * pProDeEssRelease->load(std::memory_order_relaxed) * safeSampleRate));
-    const float vocalTarget = pProVocalTarget->load(std::memory_order_relaxed);
-    const float vocalAmount = pProVocalAmount->load(std::memory_order_relaxed);
-    const float vocalSpeedCoeff = std::exp(-1.0f / (0.001f
-        * pProVocalSpeed->load(std::memory_order_relaxed) * safeSampleRate));
-    for (auto& filter : deEssFilters)
-        filter.setBandPass(sampleRateHz, deEssFreq, 1.2f);
     const float limiterReleaseMs = juce::jlimit(
         10.0f, 500.0f, pLimitRelease->load(std::memory_order_relaxed));
     const float limiterReleaseCoeff = std::exp(
@@ -499,8 +434,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // Drum Bus mode is deliberately limited to the six percussive stem roles.
     // 808/Bass (role 6) and Melody (role 7) retain the full HFX dynamics chain.
     const int currentStemRole = (int)std::round(pStemRole->load(std::memory_order_relaxed));
-    const int modeIndex = (int)std::round(pTrackMode->load(std::memory_order_relaxed));
-    const bool beatMode = (modeIndex == 1 || modeIndex == 3);
+    const bool beatMode = pTrackMode->load(std::memory_order_relaxed) >= 0.5f;
     const bool drumBusActive = beatMode && currentStemRole < 6;
     const bool bassOrMelodyMode = beatMode && (currentStemRole == 6 || currentStemRole == 7);
     if (drumBusActive)
@@ -581,20 +515,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             // saturation, Utility gain and peak limiting.
             float detectorPower = right != nullptr
                 ? 0.5f * (xL * xL + xR * xR) : xL * xL;
-            if (hasExternalSidechain && sidechainL != nullptr)
-            {
-                const float scInL = sidechainL[n];
-                const float scInR = sidechainR != nullptr ? sidechainR[n] : scInL;
-                const float scMono = 0.5f * (scInL + scInR);
-                sidechainLowState[0] = scLowCoeff * sidechainLowState[0] + (1.0f - scLowCoeff) * scMono;
-                sidechainHighState[0] = scHighCoeff * sidechainHighState[0] + (1.0f - scHighCoeff) * scMono;
-                const float bandPassed = sidechainLowState[0] - sidechainHighState[0];
-                const float externalPower = bandPassed * bandPassed;
-                // An enabled but unconnected sidechain bus commonly carries silence.
-                // Fall back to the track detector rather than disabling compression.
-                if (externalPower > 1.0e-12f)
-                    detectorPower = detectorPower * (1.0f - sidechainMix) + externalPower * sidechainMix;
-            }
             if (!std::isfinite(detectorPower))
                 detectorPower = 0.0f;
             detectorPower = juce::jmax(0.0f, detectorPower);
@@ -616,22 +536,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             maxCompReduction = juce::jmax(maxCompReduction, -reductionDb);
             xL *= compGain;
             if (right != nullptr) xR *= compGain;
-            if (vocalProMode && vocalAmount > 0.0f)
-            {
-                const float levelPower = right != nullptr
-                    ? 0.5f * (xL * xL + xR * xR) : xL * xL;
-                const float levelCoeff = levelPower > vocalLevelEnvelope[0]
-                    ? vocalSpeedCoeff : std::min(0.99999f, vocalSpeedCoeff * 1.8f);
-                vocalLevelEnvelope[0] = levelCoeff * vocalLevelEnvelope[0]
-                    + (1.0f - levelCoeff) * levelPower;
-                const float levelDb = juce::Decibels::gainToDecibels(
-                    std::sqrt(juce::jmax(1.0e-12f, vocalLevelEnvelope[0])), -90.0f);
-                const float correctionDb = juce::jlimit(-6.0f, 6.0f,
-                    (vocalTarget - levelDb) * vocalAmount);
-                const float levelGain = juce::Decibels::decibelsToGain(correctionDb);
-                xL *= levelGain;
-                if (right != nullptr) xR *= levelGain;
-            }
 
             transientEnvelope[0] = transientCoeff * transientEnvelope[0] + (1.0f - transientCoeff) * xL;
             xL += transientAmount * (xL - transientEnvelope[0]);
@@ -706,25 +610,6 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             };
             xL = saturate(xL, 0);
             if (right != nullptr) xR = saturate(xR, 1);
-
-            // Pro Vocal De-Esser: band-limited detector attenuates only the sibilant band.
-            if (vocalProMode)
-            {
-                const float essL = deEssFilters[0].process(xL);
-                const float essR = right != nullptr ? deEssFilters[1].process(xR) : essL;
-                const float detector = 0.5f * (std::abs(essL) + std::abs(essR));
-                const float detectorDb = juce::Decibels::gainToDecibels(detector, -90.0f);
-                const float envCoeff = detector > deEssEnvelope[0]
-                    ? deEssAttackCoeff : deEssReleaseCoeff;
-                deEssEnvelope[0] = envCoeff * deEssEnvelope[0] + (1.0f - envCoeff) * detector;
-                const float envDb = juce::Decibels::gainToDecibels(deEssEnvelope[0], -90.0f);
-                const float reductionDb = juce::jlimit(0.0f, deEssRange,
-                    juce::jmax(0.0f, envDb - deEssThreshold));
-                const float attenuation = juce::Decibels::decibelsToGain(-reductionDb);
-                xL -= essL * (1.0f - attenuation);
-                if (right != nullptr) xR -= essR * (1.0f - attenuation);
-                juce::ignoreUnused(detectorDb);
-            }
 
             if (!bassOrMelodyMode)
             {
@@ -1016,8 +901,7 @@ void HFXAudioProcessor::analyzeAutoMix(const juce::AudioBuffer<float>& b)
         const float rmsDb = juce::Decibels::gainToDecibels(rms, -90.0f);
         const float peakDb = juce::Decibels::gainToDecibels(analysisPeak, -90.0f);
         const float crest = peakDb - rmsDb;
-        const int modeIndex = (int)std::round(pTrackMode->load());
-        const bool beat = (modeIndex == 1 || modeIndex == 3);
+        const bool beat = pTrackMode->load() > 0.5f;
 
         const float bandCount = juce::jmax(1.0f, (float)analysisCount);
         const float lowDb = juce::Decibels::gainToDecibels(std::sqrt((float)(analysisLowSquares / bandCount)), -90.0f);
@@ -1063,11 +947,11 @@ HFXAudioProcessor::MixResult HFXAudioProcessor::takeAutoMixResult() noexcept
 
 void HFXAudioProcessor::storeRoleSnapshot(int roleKey, int presetId)
 {
-    roleKey = juce::jlimit(0, 27, roleKey);
+    roleKey = juce::jlimit(0, 11, roleKey);
     auto snapshot = apvts.copyState();
 
     // Do not nest old snapshots inside the newly stored snapshot.
-    for (int i = 0; i < 28; ++i)
+    for (int i = 0; i < 12; ++i)
     {
         snapshot.removeProperty("hfxRoleSnapshot" + juce::String(i), nullptr);
         snapshot.removeProperty("hfxRolePreset" + juce::String(i), nullptr);
@@ -1082,7 +966,7 @@ void HFXAudioProcessor::storeRoleSnapshot(int roleKey, int presetId)
 
 bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
 {
-    roleKey = juce::jlimit(0, 27, roleKey);
+    roleKey = juce::jlimit(0, 11, roleKey);
     const auto snapshotText = apvts.state.getProperty(
         "hfxRoleSnapshot" + juce::String(roleKey)).toString();
     if (snapshotText.isEmpty())
@@ -1097,7 +981,7 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
         return false;
 
     // Preserve all role snapshots while replacing the active parameter state.
-    for (int i = 0; i < 28; ++i)
+    for (int i = 0; i < 12; ++i)
     {
         const auto snapshotKey = "hfxRoleSnapshot" + juce::String(i);
         const auto presetKey = "hfxRolePreset" + juce::String(i);
@@ -1113,7 +997,7 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
 
 int HFXAudioProcessor::getRolePresetId(int roleKey) const
 {
-    roleKey = juce::jlimit(0, 27, roleKey);
+    roleKey = juce::jlimit(0, 11, roleKey);
     return (int)apvts.state.getProperty("hfxRolePreset" + juce::String(roleKey), 0);
 }
 
