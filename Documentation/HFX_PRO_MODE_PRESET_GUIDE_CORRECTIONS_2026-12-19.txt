@@ -1,0 +1,72 @@
+HFX PRO MODE PRESET GUIDE REBUILD — 2026-12-19
+================================================
+
+The uploaded PRO MODE GUIDE RAR was extracted and its 238 screenshots were
+reviewed by role and module. The Pro preset anchor data was rebuilt so the
+first voicing starts from the guide's photographed values, rather than relying
+on generic neutral defaults for unconfigured EQ bands.
+
+BEAT PRO
+--------
+All ten stem roles now have complete five-band guide tables for:
+- Tone Shape
+- Static Clean
+- Resonance
+
+Roles: Kick, Snare, Percussion, Closed Hat, Open Hat, EFX, 808/Bass,
+Main Melody, Melody Layer 2 and Melody Layer 3.
+
+Vocal Pro compressor, pan/width and saturator role anchors remain separate
+from Beat Pro. Beat Pro compressor, pan/width and saturator role anchors are
+also role-specific.
+
+VOCAL PRO
+---------
+Both Main Vocal and Vocal Layer 2 now have complete five-band guide tables for:
+- Tone Shape
+- Static Clean
+- Spike Clean
+- Tonal Control
+- Vocal Dynamic
+
+The guide-specific De-Esser, compressor, pan/width and saturator values remain
+role-specific. Vocal Dynamic uses neutral static gain and its detector-driven
+dynamic amount from the guide.
+
+PRESET BEHAVIOUR
+----------------
+- The first voicing (Forward/Punch) is the guide anchor.
+- The remaining nine voicings are deterministic variations around that anchor.
+- Pro values are written to dedicated Pro EQ banks, not Normal Mode EQ banks.
+- Normal Mode preset application remains on its original code path.
+
+CORRECTIONS VERIFIED AGAINST SCREENSHOTS
+----------------------------------------
+Examples of mismatches corrected during review:
+- Main Vocal Tone Shape Band 1: 111 Hz, not 11 Hz.
+- Main Vocal Tone Shape Band 3: -2.2 dB.
+- Vocal Layer 2 Tone Shape Band 5: +17.9 dB.
+- Kick Tone Shape Band 4: -0.1 dB.
+- Snare Resonance Band 3: -1.9 dB.
+- Percussion Tone Shape: 111 Hz HPF, +8.5 dB at 422 Hz,
+  +4.4 dB at 6974 Hz, and -16.2 dB at 19723 Hz.
+- 808 Tone Shape: 26 Hz HPF, +0.9 dB at 37 Hz, and 7272 Hz low-pass.
+- Main Melody compressor release: 120 ms.
+- Main Melody Resonance Band 3: -3.5 dB at 3696 Hz.
+- Melody Layer 2 Resonance Band 3: -5.1 dB at 2381 Hz, Q 3.21.
+- Melody Layer 3 Resonance Band 3: +5.5 dB at 2738 Hz, Q 3.55.
+
+VALIDATION
+----------
+- All 238 guide screenshots were extracted and OCR-reviewed; selected ambiguous
+  values were visually checked against the corresponding screenshot images.
+- The generated guide-table declarations passed an isolated C++17 syntax check.
+- Source delimiter counts are balanced and the output ZIP passes its integrity
+  test.
+
+LIMIT
+-----
+A complete JUCE/Windows VST3 build and in-DAW audio audition have not been
+completed in this environment. Run the repository's Windows GitHub Actions
+workflow, then test all 12 Pro roles, preset switching, role switching,
+parameter persistence and audio output before distributing this build.
