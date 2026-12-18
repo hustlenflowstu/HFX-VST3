@@ -47,7 +47,7 @@ namespace
     const juce::StringArray proBeatPresets = []
     {
         juce::StringArray a;
-        const char* groups[8][10] = {
+        const char* groups[10][10] = {
             {"Pro Kick - Sub Foundation", "Pro Kick - Punch Transient", "Pro Kick - Tight Low End", "Pro Kick - Round Weight", "Pro Kick - Hard Attack", "Pro Kick - Clean Impact", "Pro Kick - Deep Controlled", "Pro Kick - Dry Knock", "Pro Kick - Dense Club", "Pro Kick - Balanced"},
             {"Pro Snare - Crack Forward", "Pro Snare - Body Control", "Pro Snare - Tight Snap", "Pro Snare - Warm Knock", "Pro Snare - Bright Cut", "Pro Snare - Dense Pop", "Pro Snare - Dry Studio", "Pro Snare - Wide Layer", "Pro Snare - Smooth Edge", "Pro Snare - Balanced"},
             {"Pro Perc - Transient Detail", "Pro Perc - Groove Pocket", "Pro Perc - Warm Organic", "Pro Perc - Bright Tick", "Pro Perc - Tight Control", "Pro Perc - Wide Texture", "Pro Perc - Dark Pocket", "Pro Perc - Punch Layer", "Pro Perc - Clean Space", "Pro Perc - Balanced"},
@@ -55,7 +55,9 @@ namespace
             {"Pro Open Hat - Air Lift", "Pro Open Hat - Smooth Tail", "Pro Open Hat - Wide Shine", "Pro Open Hat - Tight Decay", "Pro Open Hat - Dark Control", "Pro Open Hat - Soft Air", "Pro Open Hat - Bright Trap", "Pro Open Hat - Clean Space", "Pro Open Hat - Crisp Edge", "Pro Open Hat - Balanced"},
             {"Pro EFX - Wide Atmosphere", "Pro EFX - Clean Sweep", "Pro EFX - Bright Rise", "Pro EFX - Tight Impact", "Pro EFX - Dark Transition", "Pro EFX - Huge Motion", "Pro EFX - Focused FX", "Pro EFX - Smooth Reverse", "Pro EFX - Crisp Noise", "Pro EFX - Balanced"},
             {"Pro 808 - Sub Control", "Pro 808 - Harmonic Cut", "Pro 808 - Punch Bass", "Pro 808 - Smooth Sustain", "Pro 808 - Aggressive Growl", "Pro 808 - Clean Mono", "Pro 808 - Deep Weight", "Pro 808 - Tight Drill", "Pro 808 - Dense Translation", "Pro 808 - Balanced"},
-            {"Pro Melody - Clear Foundation", "Pro Melody - Wide Atmosphere", "Pro Melody - Pluck Definition", "Pro Melody - Warm Keys", "Pro Melody - Bright Lead", "Pro Melody - Dark Space", "Pro Melody - Forward Hook", "Pro Melody - Soft Pad", "Pro Melody - Stereo Detail", "Pro Melody - Balanced"}
+            {"Pro Melody - Clear Foundation", "Pro Melody - Wide Atmosphere", "Pro Melody - Pluck Definition", "Pro Melody - Warm Keys", "Pro Melody - Bright Lead", "Pro Melody - Dark Space", "Pro Melody - Forward Hook", "Pro Melody - Soft Pad", "Pro Melody - Stereo Detail", "Pro Melody - Balanced"},
+            {"Pro Melody L2 - Soft Support", "Pro Melody L2 - Wide Air", "Pro Melody L2 - Tight Layer", "Pro Melody L2 - Warm Keys", "Pro Melody L2 - Bright Detail", "Pro Melody L2 - Smooth Pad", "Pro Melody L2 - Clean Space", "Pro Melody L2 - Stereo Blend", "Pro Melody L2 - Forward Texture", "Pro Melody L2 - Balanced"},
+            {"Pro Melody L3 - Deep Atmosphere", "Pro Melody L3 - Wide Texture", "Pro Melody L3 - Soft Layer", "Pro Melody L3 - Warm Bed", "Pro Melody L3 - Bright Accent", "Pro Melody L3 - Dark Support", "Pro Melody L3 - Clear Motion", "Pro Melody L3 - Smooth Space", "Pro Melody L3 - Stereo Detail", "Pro Melody L3 - Balanced"}
         };
         for (const auto& group : groups) for (auto* name : group) a.add(name);
         return a;
@@ -768,7 +770,8 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
     if (beat)
     {
         const int selectedRole = stemRole.getSelectedId();
-        const int category = selectedRole >= 8 ? 7 : juce::jlimit(0, 6, selectedRole - 1);
+        const int category = pro ? juce::jlimit(0, 9, selectedRole - 1)
+                                         : (selectedRole >= 8 ? 7 : juce::jlimit(0, 6, selectedRole - 1));
         const int first = category * 10;
         for (int i = 0; i < 10; ++i)
             presetBox.addItem(choices[first + i], first + i + 1);
@@ -1020,7 +1023,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
     const int currentMode = trackMode.getSelectedId();
     const bool beat = currentMode == 2 || currentMode == 4;
     const bool proMode = currentMode == 3 || currentMode == 4;
-    const int safeId = juce::jlimit(1, proMode ? (beat ? 80 : 20) : (beat ? 80 : 40), id);
+    const int safeId = juce::jlimit(1, proMode ? (beat ? 100 : 20) : (beat ? 80 : 40), id);
     const int category = (safeId - 1) / 10;
     const int variation = (safeId - 1) % 10;
 
@@ -1032,165 +1035,276 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
     if (proMode)
     {
-        // Dedicated Pro preset engine. Modules are intentionally given distinct
-        // jobs in the serial chain; each preset variation changes EQ, dynamics,
-        // stereo and saturation in a repeatable, recallable way.
+        // Pro Mode is anchored to the user's PRO MODE GUIDE screenshots.
+        // Slot 0 is the photographed guide starting point; slots 1-9 are
+        // restrained, deterministic voicings around that role-specific anchor.
         const bool proBeat = currentMode == 4;
         const int role = stemRole.getSelectedId();
-        const int proCategory = proBeat ? (role >= 8 ? 7 : juce::jlimit(0, 6, role - 1))
-                                        : juce::jlimit(0, 1, role - 1);
         const int slot = variation;
-        // Variation order: forward/punch, clean, dense, natural, bright,
-        // smooth, tight, warm, aggressive, balanced.
-        const float fScale[10] { 1.00f, 0.96f, 1.04f, 0.92f, 1.08f, 0.98f, 0.94f, 1.02f, 1.10f, 1.00f };
-        const float gShift[10] { 0.8f, -0.8f, -0.2f, 0.0f, 1.0f, -1.0f, -0.5f, 0.4f, 1.3f, 0.0f };
-        const float qScalePro[10] { 1.00f, 1.08f, 1.15f, 0.90f, 0.95f, 0.88f, 1.22f, 0.92f, 1.18f, 1.00f };
-        const float thresholdShift[10] { -1.0f, 1.5f, -3.0f, 2.0f, -1.5f, 1.0f, -2.0f, 1.5f, -4.0f, 0.0f };
-        const float ratioSet[10] { 3.5f, 2.5f, 4.5f, 2.2f, 3.2f, 2.4f, 4.0f, 2.8f, 5.0f, 3.0f };
-        const float attackSet[10] { 18.0f, 28.0f, 8.0f, 35.0f, 12.0f, 30.0f, 5.0f, 25.0f, 3.0f, 20.0f };
-        const float releaseSet[10] { 95.0f, 140.0f, 75.0f, 180.0f, 85.0f, 160.0f, 55.0f, 130.0f, 45.0f, 110.0f };
-        const float driveSet[10] { 2.0f, 0.8f, 3.2f, 0.5f, 2.4f, 0.7f, 2.8f, 1.8f, 4.0f, 1.2f };
-        const float wetSet[10] { 0.24f, 0.14f, 0.32f, 0.10f, 0.22f, 0.12f, 0.28f, 0.20f, 0.38f, 0.18f };
 
-        // Module roles: Tone Shape = broad tone, Static Clean = corrective cuts,
-        // Spike Clean = narrow harshness control, Tonal Control = presence/air,
-        // Vocal Dynamic = dynamic containment; Beat Resonance = ring control.
-        const int modulesVocal[5] { 0, 1, 2, 3, 4 };
-        const int modulesBeat[3] { 0, 1, 5 };
-        const int* modules = proBeat ? modulesBeat : modulesVocal;
-        const int moduleCount = proBeat ? 3 : 5;
+        struct BandAnchor { float hz, gain, q, dynamicDb; int type; };
 
-        // Role-specific spectral anchors. Each module receives a different
-        // curve, rather than copying one EQ bank into every Pro tab.
-        float roleLow = proBeat ? 55.0f : (role == 2 ? 210.0f : 125.0f);
-        float roleBody = proBeat ? 180.0f : (role == 2 ? 420.0f : 260.0f);
-        float rolePresence = proBeat ? 3200.0f : (role == 2 ? 5200.0f : 3800.0f);
-        float roleAir = proBeat ? 10500.0f : (role == 2 ? 13500.0f : 12000.0f);
+        auto writeModule = [&](int module, const BandAnchor bands[5], float freqScale,
+                               float gainOffset, float qScale, bool subtractiveOnly)
+        {
+            for (int b = 0; b < 5; ++b)
+            {
+                const auto& a = bands[b];
+                const float f = juce::jlimit(20.0f, 20000.0f, a.hz * (b == 0 ? 1.0f : freqScale));
+                float g = a.gain;
+                if (b > 0 && a.gain != 0.0f)
+                {
+                    g += gainOffset;
+                    if (subtractiveOnly && a.gain < 0.0f) g = juce::jmin(0.0f, g);
+                }
+                const float q = juce::jlimit(0.2f, 8.0f, a.q * qScale);
+                const juce::String prefix = "proEq" + juce::String(module) + "Band" + juce::String(b);
+                set(prefix + "Freq", f);
+                set(prefix + "Gain", juce::jlimit(-18.0f, 18.0f, g));
+                set(prefix + "Q", q);
+                set(prefix + "Dynamic", a.dynamicDb);
+                set(prefix + "Type", (float)a.type);
+            }
+        };
+
+        // Ten repeatable preset characters, in dropdown order: Forward/Punch, Clean,
+        // Dense, Natural, Bright, Smooth, Tight, Warm, Aggressive, Balanced.
+        // They alter guide anchors in small amounts rather than replacing the
+        // role's intended mix direction.
+        const float freqScale[10] { 1.00f, 0.97f, 1.03f, 0.95f, 1.05f, 0.99f, 0.96f, 1.02f, 1.06f, 1.01f };
+        const float toneGainOffset[10] { 0.0f, -0.5f, 0.35f, -0.7f, 0.65f, -0.25f, -0.4f, 0.2f, 0.85f, 0.15f };
+        const float cleanDepth[10] { 0.0f, 0.35f, -0.15f, 0.55f, -0.25f, 0.2f, 0.45f, -0.1f, 0.65f, 0.10f };
+        const float qScale[10] { 1.00f, 1.06f, 0.94f, 1.10f, 0.92f, 0.97f, 1.12f, 0.95f, 1.08f, 0.98f };
+        const float thresholdShift[10] { 0.0f, 1.0f, -1.5f, 1.8f, -0.8f, 0.6f, -1.0f, 1.2f, -2.0f, -0.3f };
+        const float ratioOffset[10] { 0.0f, -0.4f, 0.6f, -0.7f, 0.2f, -0.3f, 0.8f, -0.2f, 1.0f, -0.1f };
+        const float attackScale[10] { 1.0f, 1.25f, 0.8f, 1.5f, 0.9f, 1.2f, 0.7f, 1.35f, 0.65f, 1.05f };
+        const float releaseScale[10] { 1.0f, 1.2f, 0.85f, 1.35f, 0.9f, 1.15f, 0.8f, 1.25f, 0.75f, 1.05f };
+        const float driveOffset[10] { 0.0f, -0.4f, 0.5f, -0.6f, 0.25f, -0.3f, 0.4f, -0.1f, 0.8f, -0.15f };
+        const float mixOffset[10] { 0.0f, -0.04f, 0.05f, -0.06f, 0.03f, -0.03f, 0.04f, -0.01f, 0.07f, -0.01f };
+
         if (proBeat)
         {
-            switch (proCategory)
+            // Beat role IDs: 1 Kick, 2 Snare, 3 Perc, 4 Closed Hat, 5 Open Hat,
+            // 6 EFX, 7 808/Bass, 8 Main Melody, 9 Melody Layer 2, 10 Melody Layer 3.
+            const int beatRole = juce::jlimit(0, 9, role - 1);
+            float compThreshold[10] { -10.0f, -6.0f, -10.0f, -10.1f, -10.5f, -10.8f, -10.0f, -10.1f, -10.6f, -10.0f };
+            float compRatio[10]     { 4.0f, 4.0f, 3.0f, 2.5f, 3.0f, 3.5f, 4.0f, 2.5f, 3.0f, 3.5f };
+            float compAttack[10]    { 30.0f, 15.0f, 10.0f, 5.0f, 8.0f, 15.0f, 20.0f, 20.0f, 15.0f, 10.0f };
+            float compRelease[10]   { 80.0f, 100.0f, 70.0f, 50.0f, 120.0f, 150.0f, 100.0f, 80.0f, 110.0f, 100.0f };
+            float satDrive[10]     { 10.0f, 5.0f, 6.0f, 4.0f, 5.0f, 3.0f, 5.0f, 5.0f, 4.5f, 5.0f };
+            float satTone[10]      { 0.0f, 0.20f, 0.10f, 0.0f, 0.25f, 0.0f, 0.40f, 0.10f, 0.35f, 0.40f };
+            float satMix[10]       { 0.50f, 0.40f, 0.50f, 0.35f, 0.30f, 0.35f, 0.40f, 0.50f, 0.20f, 0.30f };
+            float roleWidth[10]    { 1.00f, 0.40f, 0.10f, 0.10f, 0.10f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f };
+            float rolePanL[10]     { 0.0f, 0.0f, -0.20f, -0.20f, 0.0f, -0.40f, 0.0f, 0.0f, -0.20f, -0.30f };
+            float rolePanR[10]     { 0.0f, 0.0f, 0.20f, 0.0f, 0.20f, 0.40f, 0.0f, 0.0f, 0.20f, 0.30f };
+
+            // Module 0: Tone Shape. The HP/LP edges are applied here only.
+            BandAnchor tone[5] {
+                { 55.0f, -18.0f, 0.707f, 0.0f, 0 },
+                { 250.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 1000.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 5000.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 18000.0f, 0.0f, 0.707f, 0.0f, 7 }
+            };
+            // Module 1: Static Clean. Neutral bands remain neutral; active bands
+            // are taken from the supplied role guide's corrective/tonal curves.
+            BandAnchor clean[5] {
+                { 80.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 250.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 1000.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 5000.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 12000.0f, 0.0f, 0.707f, 0.0f, 5 }
+            };
+            // Module 5: Resonance. Narrower bands are used only where the guide
+            // identifies a ring/harshness point; inactive bands stay neutral.
+            BandAnchor resonance[5] {
+                { 80.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 250.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 1000.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 5000.0f, 0.0f, 0.707f, 0.0f, 3 },
+                { 12000.0f, 0.0f, 0.707f, 0.0f, 5 }
+            };
+
+            // Role-specific guide anchors. These values are deliberately explicit
+            // so no stem inherits another stem's EQ/dynamics by accident.
+            switch (beatRole)
             {
-                case 0: roleLow = 58.0f; roleBody = 180.0f; rolePresence = 3200.0f; roleAir = 10500.0f; break; // Kick
-                case 1: roleLow = 190.0f; roleBody = 520.0f; rolePresence = 4800.0f; roleAir = 10500.0f; break; // Snare
-                case 2: roleLow = 240.0f; roleBody = 900.0f; rolePresence = 5200.0f; roleAir = 12000.0f; break; // Percussion
-                case 3: roleLow = 650.0f; roleBody = 2400.0f; rolePresence = 7800.0f; roleAir = 14500.0f; break; // Closed Hat
-                case 4: roleLow = 520.0f; roleBody = 2100.0f; rolePresence = 7200.0f; roleAir = 15000.0f; break; // Open Hat
-                case 5: roleLow = 220.0f; roleBody = 700.0f; rolePresence = 4200.0f; roleAir = 14000.0f; break; // EFX
-                case 6: roleLow = 52.0f; roleBody = 125.0f; rolePresence = 950.0f; roleAir = 6500.0f; break; // 808/Bass
-                default: roleLow = 220.0f; roleBody = 650.0f; rolePresence = 3400.0f; roleAir = 12500.0f; break; // Melodies
+                case 0: // Kick
+                    tone[0] = { 30.0f, -18.0f, 0.707f, 0.0f, 0 };
+                    tone[1] = { 30.0f, 8.0f, 1.02f, 0.0f, 3 };
+                    tone[2] = { 975.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    tone[3] = { 2977.0f, -0.4f, 0.71f, 0.0f, 3 };
+                    tone[4] = { 4369.0f, -18.0f, 0.71f, 0.0f, 7 };
+                    clean[0] = { 57.0f, 0.3f, 0.71f, 0.0f, 3 };
+                    clean[1] = { 50.0f, 13.4f, 0.42f, 0.0f, 3 };
+                    clean[2] = { 995.0f, -0.2f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 3594.0f, 4.4f, 0.71f, 0.0f, 3 };
+                    resonance[0] = { 59.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 148.0f, 2.4f, 0.99f, 0.0f, 3 };
+                    resonance[2] = { 405.0f, 1.7f, 1.64f, 0.0f, 3 };
+                    resonance[3] = { 7689.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    break;
+                case 1: // Snare
+                    tone[0] = { 55.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[0] = { 79.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    clean[1] = { 158.0f, 10.0f, 0.68f, 0.0f, 3 };
+                    clean[2] = { 791.0f, 2.8f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 4989.0f, 13.3f, 0.71f, 0.0f, 3 };
+                    clean[4] = { 11934.0f, -0.1f, 0.71f, 0.0f, 5 };
+                    resonance[1] = { 402.0f, -1.9f, 1.08f, 0.0f, 3 };
+                    resonance[2] = { 2553.0f, 1.9f, 0.71f, 0.0f, 3 };
+                    break;
+                case 2: // Percussion
+                    tone[0] = { 80.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[1] = { 315.0f, 4.8f, 0.71f, 0.0f, 3 };
+                    clean[2] = { 5130.0f, 7.9f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 598.0f, -2.0f, 0.71f, 0.0f, 3 };
+                    break;
+                case 3: // Closed Hat
+                    tone[0] = { 222.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[1] = { 380.0f, 6.9f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 6281.0f, 6.6f, 0.71f, 0.0f, 3 };
+                    resonance[3] = { 3774.0f, -3.5f, 0.71f, 0.0f, 3 };
+                    break;
+                case 4: // Open Hat
+                    tone[0] = { 637.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[3] = { 3423.0f, 5.0f, 0.71f, 0.0f, 3 };
+                    resonance[3] = { 4249.0f, -3.1f, 0.71f, 0.0f, 3 };
+                    break;
+                case 5: // EFX
+                    tone[0] = { 646.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[2] = { 4220.0f, 2.5f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 10823.0f, 3.8f, 0.71f, 0.0f, 3 };
+                    resonance[2] = { 1764.0f, -3.1f, 0.71f, 0.0f, 3 };
+                    break;
+                case 6: // 808 / Bass
+                    tone[0] = { 26.0f, 18.0f, 0.71f, 0.0f, 2 };
+                    clean[1] = { 53.0f, 10.3f, 0.71f, 6.0f, 3 };
+                    clean[2] = { 194.0f, 2.9f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 1316.0f, 7.8f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 236.0f, 2.5f, 0.71f, 0.0f, 3 };
+                    resonance[2] = { 995.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    break;
+                case 7: // Main Melody
+                    tone[0] = { 80.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[1] = { 1668.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    clean[2] = { 5349.0f, 4.3f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 884.0f, 7.5f, 6.04f, 0.0f, 3 };
+                    resonance[2] = { 3696.0f, 3.5f, 4.36f, 0.0f, 3 };
+                    break;
+                case 8: // Melody Layer 2
+                    tone[0] = { 637.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[2] = { 1634.0f, 1.4f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 1227.0f, 0.7f, 5.52f, 0.0f, 3 };
+                    resonance[2] = { 2361.0f, 3.5f, 4.0f, 0.0f, 3 };
+                    break;
+                default: // Melody Layer 3
+                    tone[0] = { 1236.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    clean[2] = { 1589.0f, 2.4f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 4190.0f, 3.8f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 1298.0f, 0.5f, 3.83f, 0.0f, 3 };
+                    resonance[2] = { 2738.0f, 3.5f, 3.55f, 0.0f, 3 };
+                    break;
             }
-        }
 
-        for (int mi = 0; mi < moduleCount; ++mi)
-        {
-            const int module = modules[mi];
-            float baseF[5] { 30.0f, roleLow, roleBody, rolePresence, roleAir };
-            float baseG[5] { -12.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-            float baseQ[5] { 0.71f, 0.80f, 1.00f, 1.10f, 0.71f };
-            int baseT[5] { 0, 2, 3, 3, 5 };
+            // Make the photographed guide anchor slot 0 exact. Other slots vary
+            // tone, cleanup depth and resonance frequency without changing roles.
+            const float moduleFreq = freqScale[slot];
+            writeModule(0, tone, moduleFreq, toneGainOffset[slot], qScale[slot], false);
+            writeModule(1, clean, moduleFreq, cleanDepth[slot], qScale[slot], true);
+            writeModule(5, resonance, moduleFreq, cleanDepth[slot] * 0.35f, qScale[slot], false);
 
-            if (module == 0) // broad tone shaping
-            { baseG[1] = proBeat && proCategory == 6 ? 2.0f : 0.8f; baseG[2] = proBeat ? -0.8f : 1.2f; baseG[3] = 1.2f; baseG[4] = 0.8f; }
-            else if (module == 1) // static corrective cleanup
-            { baseF[1] = proBeat ? roleBody : (role == 2 ? 420.0f : 280.0f); baseG[1] = -2.0f; baseQ[1] = 1.25f; baseF[2] = proBeat ? rolePresence * 0.72f : (role == 2 ? 1100.0f : 850.0f); baseG[2] = -1.5f; baseQ[2] = 1.6f; baseG[3] = -0.8f; baseG[4] = 0.0f; }
-            else if (module == 2) // narrow spike/harshness control
-            { baseF[1] = 1800.0f; baseG[1] = -1.2f; baseQ[1] = 3.0f; baseF[2] = 4200.0f; baseG[2] = -2.0f; baseQ[2] = 2.6f; baseF[3] = 6800.0f; baseG[3] = -1.0f; baseQ[3] = 2.2f; baseG[4] = 0.0f; }
-            else if (module == 3) // tonal/presence shaping
-            { baseF[1] = 250.0f; baseG[1] = -0.5f; baseF[2] = 1800.0f; baseG[2] = 0.8f; baseF[3] = 5200.0f; baseG[3] = 1.4f; baseF[4] = 12000.0f; baseG[4] = 1.0f; }
-            else if (module == 4) // VOCAL DYN: neutral static curve; attenuation is detector-driven.
-            { baseF[1] = 220.0f; baseG[1] = 0.0f; baseF[2] = 1100.0f; baseG[2] = 0.0f; baseF[3] = rolePresence; baseG[3] = 0.0f; baseF[4] = roleAir; baseG[4] = 0.0f; }
-            else if (module == 5) // beat resonance / ring suppression
-            { baseF[1] = roleBody; baseG[1] = -1.0f; baseQ[1] = 2.2f; baseF[2] = rolePresence; baseG[2] = -1.4f; baseQ[2] = 2.8f; baseF[3] = rolePresence * 1.55f; baseG[3] = -0.8f; baseQ[3] = 2.4f; baseG[4] = 0.0f; }
-
-            // Apply the main high-pass only once in Tone Shape. Later modules
-            // use a gentle 12 dB/oct filter or a neutral bell at the same slot,
-            // preventing five serial high-pass filters from thinning the source.
-            if (module == 1) { baseT[0] = 1; baseG[0] = 0.0f; }
-            else if (module != 0) { baseT[0] = 3; baseG[0] = 0.0f; }
-
-            for (int band = 0; band < 5; ++band)
-            {
-                const float bandWeight = band == 0 || band == 4 ? 0.25f : 1.0f;
-                const float hz = juce::jlimit(20.0f, 20000.0f, baseF[band] * (1.0f + (fScale[slot] - 1.0f) * bandWeight));
-                float db = baseG[band];
-                if (module == 0 && band >= 1 && band <= 3)
-                    db += gShift[slot] * (band == 2 ? 0.65f : 0.35f);
-                else if (module == 3 && band >= 2)
-                    db += gShift[slot] * 0.20f;
-                if (proBeat && proCategory == 0 && module == 0 && band == 1) db += 1.0f;
-                const float qv = juce::jlimit(0.2f, 8.0f, baseQ[band] * qScalePro[slot]);
-                float dyn = 0.0f;
-                if (module == 4 && band >= 2)
-                    dyn = (band == 3 ? 1.4f : (band == 2 ? 0.8f : 0.35f))
-                        * (1.0f + 0.08f * (float)(slot % 5));
-                else if (module == 5 && band >= 1)
-                    dyn = (band == 2 ? 0.45f : 0.0f);
-                const juce::String prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
-                set(prefix + "Freq", hz); set(prefix + "Gain", juce::jlimit(-18.0f, 12.0f, db));
-                set(prefix + "Q", qv); set(prefix + "Dynamic", dyn);
-                set(prefix + "Type", (float)baseT[band]);
-            }
-        }
-
-        // Pro shared dynamics/stereo/saturation are deliberately distinct from
-        // Normal Mode's preset engine. AutoMix will choose within this Pro bank.
-        float compBaseThreshold = -18.0f, compBaseRatio = 3.2f;
-        float compBaseAttack = 18.0f, compBaseRelease = 100.0f;
-        float satBaseDrive = 1.2f, satBaseMix = 0.18f, roleWidth = 1.0f;
-        float rolePanL = 0.0f, rolePanR = 0.0f;
-        if (!proBeat)
-        {
-            if (proCategory == 0) // Main lead: controlled peaks, centered image.
-            { compBaseThreshold = -19.0f; compBaseRatio = 3.5f; compBaseAttack = 18.0f; compBaseRelease = 95.0f; satBaseDrive = 1.4f; satBaseMix = 0.18f; roleWidth = 1.0f; }
-            else // Layer 2: smoother control, restrained saturation, wider support.
-            { compBaseThreshold = -22.0f; compBaseRatio = 2.8f; compBaseAttack = 12.0f; compBaseRelease = 125.0f; satBaseDrive = 0.9f; satBaseMix = 0.14f; roleWidth = 1.18f; }
+            set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[beatRole] + thresholdShift[slot]));
+            set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[beatRole] + ratioOffset[slot]));
+            set("attack", juce::jlimit(1.0f, 60.0f, compAttack[beatRole] * attackScale[slot]));
+            set("release", juce::jlimit(20.0f, 250.0f, compRelease[beatRole] * releaseScale[slot]));
+            set("drive", juce::jlimit(0.0f, 24.0f, satDrive[beatRole] + driveOffset[slot]));
+            set("tone", juce::jlimit(-1.0f, 1.0f, satTone[beatRole] + toneGainOffset[slot] * 0.05f));
+            set("satMix", juce::jlimit(0.0f, 1.0f, satMix[beatRole] + mixOffset[slot]));
+            set("width", juce::jlimit(0.0f, 2.0f, roleWidth[beatRole] + (slot == 1 ? -0.04f : (slot == 4 ? 0.04f : 0.0f))));
+            set("leftPan", rolePanL[beatRole]);
+            set("rightPan", rolePanR[beatRole]);
+            set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);
+            set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
         }
         else
         {
-            switch (proCategory)
-            {
-                case 0: compBaseThreshold = -15.0f; compBaseRatio = 4.0f; compBaseAttack = 24.0f; compBaseRelease = 85.0f; satBaseDrive = 1.8f; satBaseMix = 0.20f; roleWidth = 0.0f; break;
-                case 1: compBaseThreshold = -18.0f; compBaseRatio = 3.0f; compBaseAttack = 12.0f; compBaseRelease = 90.0f; satBaseDrive = 2.0f; satBaseMix = 0.22f; roleWidth = 0.90f; break;
-                case 2: compBaseThreshold = -22.0f; compBaseRatio = 2.2f; compBaseAttack = 20.0f; compBaseRelease = 115.0f; satBaseDrive = 0.8f; satBaseMix = 0.12f; roleWidth = 1.05f; break;
-                case 3: compBaseThreshold = -24.0f; compBaseRatio = 2.0f; compBaseAttack = 3.0f; compBaseRelease = 65.0f; satBaseDrive = 0.5f; satBaseMix = 0.10f; roleWidth = 0.85f; rolePanL = -0.12f; break;
-                case 4: compBaseThreshold = -25.0f; compBaseRatio = 1.8f; compBaseAttack = 5.0f; compBaseRelease = 130.0f; satBaseDrive = 0.4f; satBaseMix = 0.08f; roleWidth = 1.15f; rolePanR = 0.12f; break;
-                case 5: compBaseThreshold = -20.0f; compBaseRatio = 2.0f; compBaseAttack = 30.0f; compBaseRelease = 180.0f; satBaseDrive = 0.7f; satBaseMix = 0.12f; roleWidth = 1.55f; rolePanL = -0.18f; rolePanR = 0.18f; break;
-                case 6: compBaseThreshold = -16.0f; compBaseRatio = 4.0f; compBaseAttack = 30.0f; compBaseRelease = 110.0f; satBaseDrive = 2.2f; satBaseMix = 0.24f; roleWidth = 0.0f; break;
-                default: compBaseThreshold = -20.0f; compBaseRatio = 2.5f; compBaseAttack = 25.0f; compBaseRelease = 145.0f; satBaseDrive = 0.8f; satBaseMix = 0.12f; roleWidth = role == 8 ? 1.10f : (role == 9 ? 1.22f : 1.30f); if (role == 9) rolePanL = -0.10f; if (role == 10) rolePanR = 0.10f; break;
-            }
-        }
-        set("threshold", juce::jlimit(-40.0f, -6.0f, compBaseThreshold + thresholdShift[slot] * 0.65f));
-        set("ratio", juce::jlimit(1.0f, 8.0f, compBaseRatio + (ratioSet[slot] - 3.0f) * 0.45f));
-        set("attack", juce::jlimit(1.0f, 60.0f, compBaseAttack + (attackSet[slot] - 18.0f) * 0.30f));
-        set("release", juce::jlimit(20.0f, 250.0f, compBaseRelease + (releaseSet[slot] - 100.0f) * 0.40f));
-        set("drive", juce::jlimit(0.0f, 8.0f, satBaseDrive + (driveSet[slot] - 1.5f) * 0.45f));
-        set("satMix", juce::jlimit(0.05f, 0.55f, satBaseMix + (wetSet[slot] - 0.18f) * 0.50f));
-        set("tone", (float)((slot % 5) - 2) * 0.05f);
-        float widthOffset = (slot == 1 ? -0.05f : (slot == 4 ? 0.05f : 0.0f));
-        if (!proBeat && proCategory == 1)
-        {
-            if (slot == 1) widthOffset = 0.18f;       // Wide Air
-            else if (slot == 2) widthOffset = -0.08f; // Tight Double
-            else if (slot == 5) widthOffset = 0.10f;  // Dense Harmony
-            else if (slot == 6 || slot == 7) widthOffset = -0.08f; // Smooth/Clean
-            else if (slot == 8) widthOffset = 0.05f;  // Forward Layer
-        }
-        set("width", juce::jlimit(0.0f, 1.8f, roleWidth + widthOffset));
-        set("leftPan", rolePanL);
-        set("rightPan", rolePanR);
-        set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);
-        set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
+            // Vocal Pro guide anchors. Main lead is firm/centered; Layer 2 is
+            // gentler, slightly offset and less saturated to sit behind the lead.
+            const bool layerTwo = role == 2;
+            const int vocalRole = layerTwo ? 1 : 0;
+            const float compThreshold[2] { -10.1f, -18.0f };
+            const float compRatio[2] { 3.0f, 4.0f };
+            const float compAttack[2] { 25.0f, 12.0f };
+            const float compRelease[2] { 150.0f, 90.0f };
+            const float satDrive[2] { 3.0f, 2.5f };
+            const float satTone[2] { 0.30f, 0.25f };
+            const float satMix[2] { 0.35f, 0.35f };
+            const float width[2] { 1.0f, 0.80f };
+            const float panL[2] { 0.0f, -0.20f };
+            const float panR[2] { 0.0f, 0.20f };
 
-        if (!proBeat)
-        {
-            const float deEssFreqs[10] { 6200.0f, 6800.0f, 7200.0f, 5800.0f, 7600.0f, 6400.0f, 7000.0f, 5600.0f, 8000.0f, 6600.0f };
-            const float deEssThresholds[10] { -24.0f, -27.0f, -22.0f, -30.0f, -20.0f, -26.0f, -23.0f, -29.0f, -19.0f, -25.0f };
-            const float deEssRanges[10] { 4.0f, 6.0f, 5.0f, 8.0f, 3.5f, 6.5f, 4.5f, 7.0f, 3.0f, 5.5f };
-            set("deEssFreq", deEssFreqs[slot]); set("deEssThreshold", deEssThresholds[slot]); set("deEssRange", deEssRanges[slot]);
+            BandAnchor tone[5] {
+                { layerTwo ? 331.0f : 11.0f, -18.0f, 0.71f, 0.0f, 0 },
+                { layerTwo ? 517.0f : 250.0f, layerTwo ? 8.9f : 1.4f, layerTwo ? 0.49f : 0.71f, 0.0f, 3 },
+                { layerTwo ? 2000.0f : 632.0f, layerTwo ? -3.5f : 2.2f, layerTwo ? 8.0f : 0.71f, 0.0f, layerTwo ? 4 : 3 },
+                { layerTwo ? 5000.0f : 3854.0f, layerTwo ? -3.0f : 1.8f, layerTwo ? 8.0f : 0.71f, 0.0f, layerTwo ? 4 : 3 },
+                { layerTwo ? 17763.0f : 12102.0f, layerTwo ? 0.0f : 1.5f, 0.71f, 0.0f, 5 }
+            };
+            BandAnchor clean[5] {
+                { 79.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { layerTwo ? 304.0f : 152.0f, layerTwo ? -4.0f : -3.5f, 4.02f, 0.0f, 3 },
+                { layerTwo ? 807.0f : 396.0f, -4.4f, 4.47f, 0.0f, 3 },
+                { layerTwo ? 4920.0f : 4885.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { layerTwo ? 11525.0f : 11934.0f, 0.0f, 0.71f, 0.0f, 5 }
+            };
+            BandAnchor spike[5] {
+                { 79.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { layerTwo ? 2000.0f : 1986.0f, 0.0f, 2.93f, 6.0f, 3 },
+                { layerTwo ? 4852.0f : 4989.0f, 0.0f, 2.93f, 6.0f, 3 },
+                { 7962.0f, 0.0f, 2.93f, 6.0f, 3 },
+                { 11934.0f, 0.0f, 0.71f, 0.0f, 5 }
+            };
+            BandAnchor tonal[5] {
+                { 80.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { 315.0f, -4.0f, 4.08f, 0.0f, 3 },
+                { 1236.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { layerTwo ? 3544.0f : 4920.0f, layerTwo ? 2.6f : 2.7f, 0.71f, 0.0f, 3 },
+                { 11934.0f, 0.0f, 0.71f, 0.0f, 5 }
+            };
+            BandAnchor vocalDyn[5] {
+                { 80.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { 252.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { 1016.0f, 0.0f, 0.71f, 0.0f, 3 },
+                { layerTwo ? 4920.0f : 2956.0f, 0.0f, 0.71f, layerTwo ? 0.0f : 6.8f, 3 },
+                { 6688.0f, 0.0f, 0.71f, layerTwo ? 6.9f : 0.0f, 3 }
+            };
+
+            writeModule(0, tone, freqScale[slot], toneGainOffset[slot], qScale[slot], false);
+            writeModule(1, clean, freqScale[slot], cleanDepth[slot], qScale[slot], true);
+            writeModule(2, spike, freqScale[slot], 0.0f, qScale[slot], true);
+            writeModule(3, tonal, freqScale[slot], toneGainOffset[slot] * 0.5f, qScale[slot], false);
+            writeModule(4, vocalDyn, freqScale[slot], 0.0f, qScale[slot], true);
+
+            set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));
+            set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[vocalRole] + ratioOffset[slot]));
+            set("attack", juce::jlimit(1.0f, 60.0f, compAttack[vocalRole] * attackScale[slot]));
+            set("release", juce::jlimit(20.0f, 250.0f, compRelease[vocalRole] * releaseScale[slot]));
+            set("drive", juce::jlimit(0.0f, 24.0f, satDrive[vocalRole] + driveOffset[slot]));
+            set("tone", juce::jlimit(-1.0f, 1.0f, satTone[vocalRole] + toneGainOffset[slot] * 0.05f));
+            set("satMix", juce::jlimit(0.0f, 1.0f, satMix[vocalRole] + mixOffset[slot]));
+            set("width", juce::jlimit(0.0f, 2.0f, width[vocalRole] + (layerTwo && slot == 1 ? 0.08f : (layerTwo && slot == 2 ? -0.06f : 0.0f))));
+            set("leftPan", panL[vocalRole]); set("rightPan", panR[vocalRole]);
+            set("deEssFreq", (layerTwo ? 6500.0f : 7866.0f) * freqScale[slot]);
+            set("deEssThreshold", (layerTwo ? -24.0f : -27.6f) + thresholdShift[slot]);
+            set("deEssRange", juce::jlimit(0.0f, 24.0f, (layerTwo ? 6.0f : 13.9f) + (slot == 1 ? -1.0f : (slot == 4 ? 1.0f : 0.0f))));
+            set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);
+            set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
         }
+
         const auto& proNames = proBeat ? proBeatPresets : proVocalPresets;
         processor.storeRoleSnapshot(getCurrentRoleStateKey(), safeId);
-        status.setText(proNames[safeId - 1] + " LOADED — PRO MODULE GUIDELINE", juce::dontSendNotification);
+        status.setText(proNames[safeId - 1] + " LOADED — PRO MODE GUIDE", juce::dontSendNotification);
         return;
     }
 
@@ -1904,7 +2018,8 @@ void HFXAudioProcessorEditor::timerCallback()
         const bool proMode = selectedMode == 3 || selectedMode == 4;
         int category = 0;
         if (beatMode)
-            category = stemRole.getSelectedId() >= 8 ? 7 : juce::jlimit(0, 7, stemRole.getSelectedId() - 1);
+            category = proMode ? juce::jlimit(0, 9, stemRole.getSelectedId() - 1)
+                               : (stemRole.getSelectedId() >= 8 ? 7 : juce::jlimit(0, 7, stemRole.getSelectedId() - 1));
         else if (proMode)
             category = juce::jlimit(0, 1, stemRole.getSelectedId() - 1);
         else if (presetBox.getSelectedId() > 0)
