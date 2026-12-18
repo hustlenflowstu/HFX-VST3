@@ -1661,17 +1661,25 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 if (q >= 0.0f) set(prefix + "Q", q);
                 if (dynamicDb >= 0.0f) set(prefix + "Dynamic", dynamicDb);
             };
+            // Both Vocal Pro roles: force Vocal Dynamic Band 5 to the exact
+            // screenshot values after all variation offsets have been applied.
+            // Band indices are zero-based internally, so Band 5 is index 4.
+            auto setVocalDynamicBand5 = [&]()
+            {
+                setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
+                set("proEq4Band4Type", 3.0f); // Bell/peak band, matching the pictured node.
+            };
             if (!layerTwo)
             {
                 // Main Vocal: Vocal Dynamic Band 5; Tonal Control Band 4.
-                setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
+                setVocalDynamicBand5();
                 setProBand(3, 3, 4954.0f, -2.7f, 0.71f, 0.0f);
             }
             else
             {
                 // Vocal Layer 2: Tone Shape Band 5; Vocal Dynamic Band 5.
                 setProBand(0, 4, 17763.0f, -17.9f, 0.71f, 0.0f);
-                setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
+                setVocalDynamicBand5();
             }
 
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));

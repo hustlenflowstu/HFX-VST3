@@ -1,0 +1,26 @@
+HFX VOCAL PRO DYNAMIC EQ BAND 5 FIX
+Date: 2026-12-19
+
+Scope:
+- Vocal Pro / Main Vocal presets (all ten variations)
+- Vocal Pro / Vocal Layer 2 presets (all ten variations)
+- Vocal Dynamic EQ module only, Band 5 only
+
+Exact Band 5 values from the user screenshot:
+- Frequency: 2956 Hz
+- Gain: +6.8 dB
+- Q: 0.71
+- Dynamic: 0.0 dB
+- Filter type: Bell/Peak (type 3)
+
+Implementation:
+- Re-applies the exact values after preset variation values are written.
+- Internal band indexing is zero-based; Band 5 is index 4.
+- Leaves Vocal Dynamic Bands 1-4 and all unrelated modules unchanged.
+- Existing separate Main Vocal Tonal Control correction remains intact.
+- Existing Vocal Layer 2 Tone Shape correction remains intact.
+
+Validation:
+- Source-level patch applied.
+- ZIP integrity checked.
+- A JUCE build and DAW runtime test are still required.
