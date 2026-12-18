@@ -1667,7 +1667,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             auto setVocalDynamicBand5 = [&]()
             {
                 setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
-                set("proEq4Band4Type", 3.0f); // Bell/peak band, matching the pictured node.
+                set("proEq4Band4Type", 5.0f); // High Shelf, matching the pictured rising high-frequency shelf.
             };
             if (!layerTwo)
             {

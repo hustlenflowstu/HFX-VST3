@@ -6,17 +6,17 @@ Scope:
 - Vocal Pro / Vocal Layer 2 presets (all ten variations)
 - Vocal Dynamic EQ module only, Band 5 only
 
-Exact Band 5 values from the user screenshot:
+Exact Band 5 values from the user screenshot (including the rising High Shelf curve):
 - Frequency: 2956 Hz
 - Gain: +6.8 dB
 - Q: 0.71
 - Dynamic: 0.0 dB
-- Filter type: Bell/Peak (type 3)
+- Filter type: High Shelf (type 5)
 
 Implementation:
 - Re-applies the exact values after preset variation values are written.
 - Internal band indexing is zero-based; Band 5 is index 4.
-- Leaves Vocal Dynamic Bands 1-4 and all unrelated modules unchanged.
+- Leaves Vocal Dynamic Bands 1-4 and all unrelated modules unchanged. Band 5 uses High Shelf (type 5), not Bell/Peak.
 - Existing separate Main Vocal Tonal Control correction remains intact.
 - Existing Vocal Layer 2 Tone Shape correction remains intact.
 
