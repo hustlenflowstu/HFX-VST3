@@ -1451,6 +1451,47 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(1, clean, moduleFreq, cleanDepth[slot], qScale[slot], true);
             writeModule(5, resonance, moduleFreq, cleanDepth[slot] * 0.35f, qScale[slot], false);
 
+            // User-confirmed fixed guide corrections. These selected bands stay
+            // identical across all ten Beat Pro voicings (no variation offsets).
+            auto setBeatProBand = [&](int module, int band, float hz, float gainDb,
+                                      float q, float dynamicDb)
+            {
+                const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
+                set(prefix + "Freq", hz);
+                set(prefix + "Gain", gainDb);
+                if (q >= 0.0f) set(prefix + "Q", q);
+                if (dynamicDb >= 0.0f) set(prefix + "Dynamic", dynamicDb);
+            };
+            switch (beatRole)
+            {
+                case 0: // Kick — Resonance Bands 2 and 3.
+                    setBeatProBand(5, 1, 148.0f, -2.4f, 0.99f, 0.0f);
+                    setBeatProBand(5, 2, 405.0f, -1.7f, 1.64f, 0.0f);
+                    break;
+                case 2: // Percussion — Tone Shape Band 2.
+                    setBeatProBand(0, 1, 422.0f, -8.5f, -1.0f, -1.0f);
+                    break;
+                case 4: // Open Hat — Tone Shape Band 5.
+                    setBeatProBand(0, 4, 20000.0f, -18.0f, 0.71f, 0.0f);
+                    break;
+                case 6: // 808 / Bass — Resonance Band 2.
+                    setBeatProBand(5, 1, 236.0f, -2.5f, -1.0f, -1.0f);
+                    break;
+                case 7: // Main Melody — Static Clean Band 2; Resonance Band 2.
+                    setBeatProBand(1, 1, 1668.0f, 3.1f, -1.0f, -1.0f);
+                    setBeatProBand(5, 1, 884.0f, -7.5f, 6.04f, 0.0f);
+                    break;
+                case 8: // Melody Layer 2 — Resonance Band 2.
+                    setBeatProBand(5, 1, 1227.0f, -7.7f, 5.52f, 0.0f);
+                    break;
+                case 9: // Melody Layer 3 — Resonance Bands 2 and 3.
+                    setBeatProBand(5, 1, 1298.0f, -5.1f, 3.83f, 0.0f);
+                    setBeatProBand(5, 2, 2738.0f, -5.5f, 3.55f, 0.0f);
+                    break;
+                default:
+                    break;
+            }
+
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[beatRole] + thresholdShift[slot]));
             set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[beatRole] + ratioOffset[slot]));
             set("attack", juce::jlimit(1.0f, 60.0f, compAttack[beatRole] * attackScale[slot]));
@@ -1608,6 +1649,30 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(2, spike, freqScale[slot], 0.0f, qScale[slot], true);
             writeModule(3, tonal, freqScale[slot], toneGainOffset[slot] * 0.5f, qScale[slot], false);
             writeModule(4, vocalDyn, freqScale[slot], 0.0f, qScale[slot], true);
+
+            // User-confirmed fixed guide corrections. These selected bands stay
+            // identical across all ten Vocal Pro voicings (no variation offsets).
+            auto setProBand = [&](int module, int band, float hz, float gainDb,
+                                  float q, float dynamicDb)
+            {
+                const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
+                set(prefix + "Freq", hz);
+                set(prefix + "Gain", gainDb);
+                if (q >= 0.0f) set(prefix + "Q", q);
+                if (dynamicDb >= 0.0f) set(prefix + "Dynamic", dynamicDb);
+            };
+            if (!layerTwo)
+            {
+                // Main Vocal: Vocal Dynamic Band 5; Tonal Control Band 4.
+                setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
+                setProBand(3, 3, 4954.0f, -2.7f, 0.71f, 0.0f);
+            }
+            else
+            {
+                // Vocal Layer 2: Tone Shape Band 5; Vocal Dynamic Band 5.
+                setProBand(0, 4, 17763.0f, -17.9f, 0.71f, 0.0f);
+                setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
+            }
 
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));
             set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[vocalRole] + ratioOffset[slot]));

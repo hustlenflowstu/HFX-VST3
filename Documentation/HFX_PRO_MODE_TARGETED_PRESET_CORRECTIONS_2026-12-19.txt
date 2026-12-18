@@ -1,0 +1,52 @@
+HFX PRO MODE TARGETED PRESET CORRECTIONS — 2026-12-19
+=====================================================
+
+Applied to the uploaded HFX-VST3-main source.
+
+VOCAL PRO
+---------
+Main Vocal:
+- Vocal Dynamic Band 5: 2956 Hz, +6.8 dB, Q 0.71, Dynamic 0.0 dB.
+- Tonal Control Band 4: 4954 Hz, -2.7 dB, Q 0.71, Dynamic 0.0 dB.
+
+Vocal Layer 2:
+- Tone Shape Band 5: 17763 Hz, -17.9 dB, Q 0.71, Dynamic 0.0 dB.
+- Vocal Dynamic Band 5: 2956 Hz, +6.8 dB, Q 0.71, Dynamic 0.0 dB.
+
+BEAT PRO
+--------
+Kick:
+- Resonance Band 2: 148 Hz, -2.4 dB, Q 0.99, Dynamic 0.0 dB.
+- Resonance Band 3: 405 Hz, -1.7 dB, Q 1.64, Dynamic 0.0 dB.
+
+Percussion:
+- Tone Shape Band 2: 422 Hz, -8.5 dB. Existing Q and Dynamic values are retained.
+
+Open Hat:
+- Tone Shape Band 5: 20000 Hz, -18.0 dB, Q 0.71, Dynamic 0.0 dB.
+
+808 / Bass:
+- Resonance Band 2: 236 Hz, -2.5 dB. Existing Q and Dynamic values are retained.
+
+Main Melody:
+- Static Clean Band 2: 1668 Hz, +3.1 dB. Existing Q and Dynamic values are retained.
+- Resonance Band 2: 884 Hz, -7.5 dB, Q 6.04, Dynamic 0.0 dB.
+
+Melody Layer 2:
+- Resonance Band 2: 1227 Hz, -7.7 dB, Q 5.52, Dynamic 0.0 dB.
+
+Melody Layer 3:
+- Resonance Band 2: 1298 Hz, -5.1 dB, Q 3.83, Dynamic 0.0 dB.
+- Resonance Band 3: 2738 Hz, -5.5 dB, Q 3.55, Dynamic 0.0 dB.
+
+PRESET BEHAVIOUR
+----------------
+These explicitly requested bands are written after the preset variation stage,
+so their requested values remain exact across all ten voicings for the
+corresponding role. Unspecified parameters retain the guide's existing values
+and variation behaviour. Normal Mode is unchanged.
+
+VALIDATION
+----------
+Source-level checks and ZIP integrity check performed. A full JUCE/Windows
+VST3 build and in-DAW audition are still required before release.
