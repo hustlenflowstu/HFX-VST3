@@ -764,6 +764,7 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
     presetBox.clear(juce::dontSendNotification);
     const auto& choices = pro ? (beat ? proBeatPresets : proVocalPresets)
                               : (beat ? beatPresets : vocalPresets);
+
     if (beat)
     {
         const int selectedRole = stemRole.getSelectedId();
@@ -771,14 +772,35 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         const int first = category * 10;
         for (int i = 0; i < 10; ++i)
             presetBox.addItem(choices[first + i], first + i + 1);
-        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
+        presetBox.setText(stemRole.getText() + (pro ? " PRO PRESETS" : " PRESETS"), juce::dontSendNotification);
+    }
+    else if (pro)
+    {
+        // Main Vocal sees only IDs 1-10; Vocal Layer 2 sees only IDs 11-20.
+        // This prevents a Layer preset name from loading a Main Vocal profile.
+        const int first = juce::jlimit(0, 1, stemRole.getSelectedId() - 1) * 10;
+        for (int i = 0; i < 10; ++i)
+            presetBox.addItem(choices[first + i], first + i + 1);
+        presetBox.setText(stemRole.getText() + " PRO PRESETS", juce::dontSendNotification);
     }
     else
     {
-        for (int i = 0; i < choices.size(); ++i) presetBox.addItem(choices[i], i + 1);
+        for (int i = 0; i < choices.size(); ++i)
+            presetBox.addItem(choices[i], i + 1);
         presetBox.setText("VOCAL MIX PRESETS", juce::dontSendNotification);
     }
-    presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) applyPreset(presetBox.getSelectedId()); };
+
+    presetBox.onChange = [this]
+    {
+        if (presetBox.getSelectedId() > 0)
+        {
+            applyPreset(presetBox.getSelectedId());
+            saveCurrentRoleState();
+            updateTabVisibility();
+            resized();
+            repaint();
+        }
+    };
 }
 
 bool HFXAudioProcessorEditor::drumBusEligible() const noexcept
@@ -1018,15 +1040,17 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         const int proCategory = proBeat ? (role >= 8 ? 7 : juce::jlimit(0, 6, role - 1))
                                         : juce::jlimit(0, 1, role - 1);
         const int slot = variation;
-        const float fScale[10] { 1.00f, 0.88f, 1.14f, 0.78f, 1.24f, 0.94f, 1.08f, 0.84f, 1.18f, 0.98f };
-        const float gShift[10] { 0.0f, -1.8f, 1.6f, -2.4f, 2.2f, -0.8f, 0.9f, -1.4f, 1.9f, 0.4f };
-        const float qScalePro[10] { 1.00f, 0.88f, 1.16f, 0.80f, 1.22f, 0.94f, 1.08f, 0.84f, 1.14f, 0.98f };
-        const float ratioSet[10] { 2.2f, 3.0f, 4.0f, 2.5f, 5.0f, 3.5f, 2.8f, 4.5f, 5.5f, 3.2f };
-        const float attackSet[10] { 24.0f, 8.0f, 3.0f, 35.0f, 12.0f, 5.0f, 18.0f, 7.0f, 28.0f, 14.0f };
-        const float releaseSet[10] { 150.0f, 75.0f, 55.0f, 190.0f, 90.0f, 45.0f, 125.0f, 65.0f, 175.0f, 105.0f };
-        const float driveSet[10] { 1.0f, 2.0f, 3.5f, 0.8f, 4.2f, 1.5f, 2.8f, 1.2f, 3.8f, 2.3f };
-        const float wetSet[10] { 0.16f, 0.28f, 0.42f, 0.12f, 0.50f, 0.22f, 0.36f, 0.18f, 0.46f, 0.30f };
-        const float widthSetPro[10] { 1.00f, 0.82f, 1.12f, 0.72f, 1.28f, 0.92f, 1.18f, 0.78f, 1.35f, 1.04f };
+        // Variation order: forward/punch, clean, dense, natural, bright,
+        // smooth, tight, warm, aggressive, balanced.
+        const float fScale[10] { 1.00f, 0.96f, 1.04f, 0.92f, 1.08f, 0.98f, 0.94f, 1.02f, 1.10f, 1.00f };
+        const float gShift[10] { 0.8f, -0.8f, -0.2f, 0.0f, 1.0f, -1.0f, -0.5f, 0.4f, 1.3f, 0.0f };
+        const float qScalePro[10] { 1.00f, 1.08f, 1.15f, 0.90f, 0.95f, 0.88f, 1.22f, 0.92f, 1.18f, 1.00f };
+        const float thresholdShift[10] { -1.0f, 1.5f, -3.0f, 2.0f, -1.5f, 1.0f, -2.0f, 1.5f, -4.0f, 0.0f };
+        const float ratioSet[10] { 3.5f, 2.5f, 4.5f, 2.2f, 3.2f, 2.4f, 4.0f, 2.8f, 5.0f, 3.0f };
+        const float attackSet[10] { 18.0f, 28.0f, 8.0f, 35.0f, 12.0f, 30.0f, 5.0f, 25.0f, 3.0f, 20.0f };
+        const float releaseSet[10] { 95.0f, 140.0f, 75.0f, 180.0f, 85.0f, 160.0f, 55.0f, 130.0f, 45.0f, 110.0f };
+        const float driveSet[10] { 2.0f, 0.8f, 3.2f, 0.5f, 2.4f, 0.7f, 2.8f, 1.8f, 4.0f, 1.2f };
+        const float wetSet[10] { 0.24f, 0.14f, 0.32f, 0.10f, 0.22f, 0.12f, 0.28f, 0.20f, 0.38f, 0.18f };
 
         // Module roles: Tone Shape = broad tone, Static Clean = corrective cuts,
         // Spike Clean = narrow harshness control, Tonal Control = presence/air,
@@ -1038,19 +1062,23 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
         // Role-specific spectral anchors. Each module receives a different
         // curve, rather than copying one EQ bank into every Pro tab.
-        float roleLow = proBeat ? 55.0f : (role == 2 ? 120.0f : 105.0f);
+        float roleLow = proBeat ? 55.0f : (role == 2 ? 210.0f : 125.0f);
         float roleBody = proBeat ? 180.0f : (role == 2 ? 420.0f : 260.0f);
-        float rolePresence = proBeat ? 3200.0f : (role == 2 ? 4800.0f : 3600.0f);
-        float roleAir = proBeat ? 10500.0f : 11500.0f;
+        float rolePresence = proBeat ? 3200.0f : (role == 2 ? 5200.0f : 3800.0f);
+        float roleAir = proBeat ? 10500.0f : (role == 2 ? 13500.0f : 12000.0f);
         if (proBeat)
         {
-            if (proCategory == 0) { roleLow = 48.0f; roleBody = 240.0f; rolePresence = 3200.0f; }
-            else if (proCategory == 1) { roleLow = 100.0f; roleBody = 210.0f; rolePresence = 4800.0f; }
-            else if (proCategory == 2) { roleLow = 140.0f; roleBody = 420.0f; rolePresence = 6500.0f; }
-            else if (proCategory == 3 || proCategory == 4) { roleLow = 450.0f; roleBody = 2200.0f; rolePresence = 8500.0f; }
-            else if (proCategory == 5) { roleLow = 180.0f; roleBody = 900.0f; rolePresence = 5200.0f; }
-            else if (proCategory == 6) { roleLow = 55.0f; roleBody = 150.0f; rolePresence = 700.0f; }
-            else { roleLow = 180.0f; roleBody = 650.0f; rolePresence = 3200.0f; }
+            switch (proCategory)
+            {
+                case 0: roleLow = 58.0f; roleBody = 180.0f; rolePresence = 3200.0f; roleAir = 10500.0f; break; // Kick
+                case 1: roleLow = 190.0f; roleBody = 520.0f; rolePresence = 4800.0f; roleAir = 10500.0f; break; // Snare
+                case 2: roleLow = 240.0f; roleBody = 900.0f; rolePresence = 5200.0f; roleAir = 12000.0f; break; // Percussion
+                case 3: roleLow = 650.0f; roleBody = 2400.0f; rolePresence = 7800.0f; roleAir = 14500.0f; break; // Closed Hat
+                case 4: roleLow = 520.0f; roleBody = 2100.0f; rolePresence = 7200.0f; roleAir = 15000.0f; break; // Open Hat
+                case 5: roleLow = 220.0f; roleBody = 700.0f; rolePresence = 4200.0f; roleAir = 14000.0f; break; // EFX
+                case 6: roleLow = 52.0f; roleBody = 125.0f; rolePresence = 950.0f; roleAir = 6500.0f; break; // 808/Bass
+                default: roleLow = 220.0f; roleBody = 650.0f; rolePresence = 3400.0f; roleAir = 12500.0f; break; // Melodies
+            }
         }
 
         for (int mi = 0; mi < moduleCount; ++mi)
@@ -1064,13 +1092,13 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             if (module == 0) // broad tone shaping
             { baseG[1] = proBeat && proCategory == 6 ? 2.0f : 0.8f; baseG[2] = proBeat ? -0.8f : 1.2f; baseG[3] = 1.2f; baseG[4] = 0.8f; }
             else if (module == 1) // static corrective cleanup
-            { baseF[1] = proBeat ? roleBody : 280.0f; baseG[1] = -2.0f; baseQ[1] = 1.25f; baseF[2] = proBeat ? rolePresence * 0.72f : 850.0f; baseG[2] = -1.5f; baseQ[2] = 1.6f; baseG[3] = -0.8f; baseG[4] = 0.0f; }
+            { baseF[1] = proBeat ? roleBody : (role == 2 ? 420.0f : 280.0f); baseG[1] = -2.0f; baseQ[1] = 1.25f; baseF[2] = proBeat ? rolePresence * 0.72f : (role == 2 ? 1100.0f : 850.0f); baseG[2] = -1.5f; baseQ[2] = 1.6f; baseG[3] = -0.8f; baseG[4] = 0.0f; }
             else if (module == 2) // narrow spike/harshness control
             { baseF[1] = 1800.0f; baseG[1] = -1.2f; baseQ[1] = 3.0f; baseF[2] = 4200.0f; baseG[2] = -2.0f; baseQ[2] = 2.6f; baseF[3] = 6800.0f; baseG[3] = -1.0f; baseQ[3] = 2.2f; baseG[4] = 0.0f; }
             else if (module == 3) // tonal/presence shaping
             { baseF[1] = 250.0f; baseG[1] = -0.5f; baseF[2] = 1800.0f; baseG[2] = 0.8f; baseF[3] = 5200.0f; baseG[3] = 1.4f; baseF[4] = 12000.0f; baseG[4] = 1.0f; }
-            else if (module == 4) // dynamic vocal control, no broad static boosts
-            { baseF[1] = 220.0f; baseG[1] = -0.5f; baseF[2] = 900.0f; baseG[2] = -0.8f; baseF[3] = 3800.0f; baseG[3] = -1.0f; baseF[4] = 9000.0f; baseG[4] = -0.4f; }
+            else if (module == 4) // VOCAL DYN: neutral static curve; attenuation is detector-driven.
+            { baseF[1] = 220.0f; baseG[1] = 0.0f; baseF[2] = 1100.0f; baseG[2] = 0.0f; baseF[3] = rolePresence; baseG[3] = 0.0f; baseF[4] = roleAir; baseG[4] = 0.0f; }
             else if (module == 5) // beat resonance / ring suppression
             { baseF[1] = roleBody; baseG[1] = -1.0f; baseQ[1] = 2.2f; baseF[2] = rolePresence; baseG[2] = -1.4f; baseQ[2] = 2.8f; baseF[3] = rolePresence * 1.55f; baseG[3] = -0.8f; baseQ[3] = 2.4f; baseG[4] = 0.0f; }
 
@@ -1085,11 +1113,18 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 const float bandWeight = band == 0 || band == 4 ? 0.25f : 1.0f;
                 const float hz = juce::jlimit(20.0f, 20000.0f, baseF[band] * (1.0f + (fScale[slot] - 1.0f) * bandWeight));
                 float db = baseG[band];
-                if (band >= 1 && band <= 3) db += gShift[slot] * (band == 2 ? 0.65f : 0.35f);
-                if (proBeat && proCategory == 0 && band == 1) db += 1.0f;
+                if (module == 0 && band >= 1 && band <= 3)
+                    db += gShift[slot] * (band == 2 ? 0.65f : 0.35f);
+                else if (module == 3 && band >= 2)
+                    db += gShift[slot] * 0.20f;
+                if (proBeat && proCategory == 0 && module == 0 && band == 1) db += 1.0f;
                 const float qv = juce::jlimit(0.2f, 8.0f, baseQ[band] * qScalePro[slot]);
-                const float dyn = (module == 4 || module == 5) && band >= 2
-                    ? (1.0f + 0.45f * (float)(slot % 6)) : 0.0f;
+                float dyn = 0.0f;
+                if (module == 4 && band >= 2)
+                    dyn = (band == 3 ? 1.4f : (band == 2 ? 0.8f : 0.35f))
+                        * (1.0f + 0.08f * (float)(slot % 5));
+                else if (module == 5 && band >= 1)
+                    dyn = (band == 2 ? 0.45f : 0.0f);
                 const juce::String prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
                 set(prefix + "Freq", hz); set(prefix + "Gain", juce::jlimit(-18.0f, 12.0f, db));
                 set(prefix + "Q", qv); set(prefix + "Dynamic", dyn);
@@ -1099,12 +1134,50 @@ void HFXAudioProcessorEditor::applyPreset(int id)
 
         // Pro shared dynamics/stereo/saturation are deliberately distinct from
         // Normal Mode's preset engine. AutoMix will choose within this Pro bank.
-        set("threshold", proBeat ? (-16.0f + 0.8f * (float)(slot % 5)) : (-18.0f + 0.7f * (float)(slot % 5)));
-        set("ratio", ratioSet[slot]); set("attack", attackSet[slot]); set("release", releaseSet[slot]);
-        set("drive", driveSet[slot]); set("satMix", wetSet[slot]); set("tone", (float)((slot % 5) - 2) * 0.08f);
-        set("width", proBeat ? widthSetPro[slot] : (role == 1 ? 1.0f : 0.82f + 0.035f * (float)(slot % 5)));
-        set("leftPan", proBeat && proCategory == 7 && role == 9 ? -0.18f : 0.0f);
-        set("rightPan", proBeat && proCategory == 7 && role == 10 ? 0.18f : 0.0f);
+        float compBaseThreshold = -18.0f, compBaseRatio = 3.2f;
+        float compBaseAttack = 18.0f, compBaseRelease = 100.0f;
+        float satBaseDrive = 1.2f, satBaseMix = 0.18f, roleWidth = 1.0f;
+        float rolePanL = 0.0f, rolePanR = 0.0f;
+        if (!proBeat)
+        {
+            if (proCategory == 0) // Main lead: controlled peaks, centered image.
+            { compBaseThreshold = -19.0f; compBaseRatio = 3.5f; compBaseAttack = 18.0f; compBaseRelease = 95.0f; satBaseDrive = 1.4f; satBaseMix = 0.18f; roleWidth = 1.0f; }
+            else // Layer 2: smoother control, restrained saturation, wider support.
+            { compBaseThreshold = -22.0f; compBaseRatio = 2.8f; compBaseAttack = 12.0f; compBaseRelease = 125.0f; satBaseDrive = 0.9f; satBaseMix = 0.14f; roleWidth = 1.18f; }
+        }
+        else
+        {
+            switch (proCategory)
+            {
+                case 0: compBaseThreshold = -15.0f; compBaseRatio = 4.0f; compBaseAttack = 24.0f; compBaseRelease = 85.0f; satBaseDrive = 1.8f; satBaseMix = 0.20f; roleWidth = 0.0f; break;
+                case 1: compBaseThreshold = -18.0f; compBaseRatio = 3.0f; compBaseAttack = 12.0f; compBaseRelease = 90.0f; satBaseDrive = 2.0f; satBaseMix = 0.22f; roleWidth = 0.90f; break;
+                case 2: compBaseThreshold = -22.0f; compBaseRatio = 2.2f; compBaseAttack = 20.0f; compBaseRelease = 115.0f; satBaseDrive = 0.8f; satBaseMix = 0.12f; roleWidth = 1.05f; break;
+                case 3: compBaseThreshold = -24.0f; compBaseRatio = 2.0f; compBaseAttack = 3.0f; compBaseRelease = 65.0f; satBaseDrive = 0.5f; satBaseMix = 0.10f; roleWidth = 0.85f; rolePanL = -0.12f; break;
+                case 4: compBaseThreshold = -25.0f; compBaseRatio = 1.8f; compBaseAttack = 5.0f; compBaseRelease = 130.0f; satBaseDrive = 0.4f; satBaseMix = 0.08f; roleWidth = 1.15f; rolePanR = 0.12f; break;
+                case 5: compBaseThreshold = -20.0f; compBaseRatio = 2.0f; compBaseAttack = 30.0f; compBaseRelease = 180.0f; satBaseDrive = 0.7f; satBaseMix = 0.12f; roleWidth = 1.55f; rolePanL = -0.18f; rolePanR = 0.18f; break;
+                case 6: compBaseThreshold = -16.0f; compBaseRatio = 4.0f; compBaseAttack = 30.0f; compBaseRelease = 110.0f; satBaseDrive = 2.2f; satBaseMix = 0.24f; roleWidth = 0.0f; break;
+                default: compBaseThreshold = -20.0f; compBaseRatio = 2.5f; compBaseAttack = 25.0f; compBaseRelease = 145.0f; satBaseDrive = 0.8f; satBaseMix = 0.12f; roleWidth = role == 8 ? 1.10f : (role == 9 ? 1.22f : 1.30f); if (role == 9) rolePanL = -0.10f; if (role == 10) rolePanR = 0.10f; break;
+            }
+        }
+        set("threshold", juce::jlimit(-40.0f, -6.0f, compBaseThreshold + thresholdShift[slot] * 0.65f));
+        set("ratio", juce::jlimit(1.0f, 8.0f, compBaseRatio + (ratioSet[slot] - 3.0f) * 0.45f));
+        set("attack", juce::jlimit(1.0f, 60.0f, compBaseAttack + (attackSet[slot] - 18.0f) * 0.30f));
+        set("release", juce::jlimit(20.0f, 250.0f, compBaseRelease + (releaseSet[slot] - 100.0f) * 0.40f));
+        set("drive", juce::jlimit(0.0f, 8.0f, satBaseDrive + (driveSet[slot] - 1.5f) * 0.45f));
+        set("satMix", juce::jlimit(0.05f, 0.55f, satBaseMix + (wetSet[slot] - 0.18f) * 0.50f));
+        set("tone", (float)((slot % 5) - 2) * 0.05f);
+        float widthOffset = (slot == 1 ? -0.05f : (slot == 4 ? 0.05f : 0.0f));
+        if (!proBeat && proCategory == 1)
+        {
+            if (slot == 1) widthOffset = 0.18f;       // Wide Air
+            else if (slot == 2) widthOffset = -0.08f; // Tight Double
+            else if (slot == 5) widthOffset = 0.10f;  // Dense Harmony
+            else if (slot == 6 || slot == 7) widthOffset = -0.08f; // Smooth/Clean
+            else if (slot == 8) widthOffset = 0.05f;  // Forward Layer
+        }
+        set("width", juce::jlimit(0.0f, 1.8f, roleWidth + widthOffset));
+        set("leftPan", rolePanL);
+        set("rightPan", rolePanR);
         set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);
         set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
 
@@ -1894,13 +1967,17 @@ void HFXAudioProcessorEditor::timerCallback()
                     const float current = rawValue->load(std::memory_order_relaxed);
                     setAutoMixParameter(toneId, juce::jlimit(-18.0f, 18.0f, current + offsets[band] * 0.55f));
                 }
-                const int finalModule = beatMode ? 5 : 3;
-                const juce::String finalId = "proEq" + juce::String(finalModule)
-                    + "Band" + juce::String(band) + "Gain";
-                if (auto* rawValue = processor.state().getRawParameterValue(finalId))
+                if (!beatMode)
                 {
-                    const float current = rawValue->load(std::memory_order_relaxed);
-                    setAutoMixParameter(finalId, juce::jlimit(-18.0f, 18.0f, current + offsets[band] * 0.35f));
+                    // Vocal Pro's Tonal Control is a finishing EQ stage.
+                    // Beat Pro Resonance is deliberately excluded from broad
+                    // AutoMix offsets because it is reserved for narrow ring control.
+                    const juce::String finalId = "proEq3Band" + juce::String(band) + "Gain";
+                    if (auto* rawValue = processor.state().getRawParameterValue(finalId))
+                    {
+                        const float current = rawValue->load(std::memory_order_relaxed);
+                        setAutoMixParameter(finalId, juce::jlimit(-18.0f, 18.0f, current + offsets[band] * 0.35f));
+                    }
                 }
             }
             else
@@ -1930,7 +2007,9 @@ void HFXAudioProcessorEditor::timerCallback()
         {
             setAutoMixParameter("threshold", result.threshold);
             setAutoMixParameter("drive", result.drive);
-            setAutoMixParameter("width", result.width);
+            if (!proMode)
+                setAutoMixParameter("width", result.width);
+            // Pro Mode retains the preset's role-specific width/pan target.
             setAutoMixParameter("inputGain", result.inputGain);
         }
 

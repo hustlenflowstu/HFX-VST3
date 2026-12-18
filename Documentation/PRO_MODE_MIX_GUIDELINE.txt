@@ -1,59 +1,96 @@
-HFX PRO MODE MIX GUIDELINE — IMPLEMENTATION NOTES
-=================================================
+HFX PRO MODE MIX GUIDELINE — IMPLEMENTATION SPECIFICATION
+=========================================================
 
 Purpose
 -------
-Pro Mode presets are separate from Normal Mode presets. AutoMix in Normal
-Mode selects from the Normal preset bank; AutoMix in Vocal Pro / Beat Pro
-selects from the corresponding Pro preset bank.
+Pro Mode is a role-based, independent preset system. Normal Mode and Pro Mode
+must never share preset parameter banks. AutoMix in Normal Mode selects only
+Normal presets; AutoMix in Vocal Pro / Beat Pro selects only the matching Pro
+role bank.
 
 Vocal Pro serial module roles
 -----------------------------
-1. COMP: controlled peak/dynamic shaping with preset-specific threshold,
-   ratio, attack and release.
-2. TONE SHAPE: broad role-appropriate tonal balance and the primary low cut.
-3. PAN & WIDTH: centered main vocal; controlled width for secondary layers.
-4. STATIC CLEAN: corrective low-mid and boxiness cleanup.
-5. SPIKE CLEAN: narrower harshness/resonance control.
-6. TONAL CTRL: presence and air shaping, distinct from broad tone shaping.
-7. DE-ESSER: preset-specific detection frequency, threshold and maximum range.
-8. VOCAL DYN: dedicated dynamic EQ values for upper-mid control.
-9. SATURATOR: preset-specific drive, tone and wet blend.
+1. COMP
+   Peak/dynamic control. Main lead uses firmer control and a centered image;
+   Vocal Layer 2 uses gentler compression and lower saturation to sit behind
+   the lead. Attack/release preserve consonant shape.
+2. TONE SHAPE
+   Broad tonal balance and the primary high-pass filter. Apply the main low cut
+   here only; do not stack steep low cuts in every downstream module.
+3. PAN & WIDTH
+   Main vocal stays centered and essentially original width. Secondary layers
+   may be wider, but should not be widened indiscriminately.
+4. STATIC CLEAN
+   Broad corrective low-mid/boxiness cuts. This stage is subtractive and
+   should not add broad presence/air boosts.
+5. SPIKE CLEAN
+   Narrower resonance/harshness attenuation with higher Q than Static Clean.
+6. TONAL CTRL
+   Separate finishing stage for presence and air; modest, role-dependent boosts.
+7. DE-ESSER
+   Role-specific detection frequency, threshold and maximum reduction range.
+8. VOCAL DYN
+   Dynamic upper-mid control. Static EQ gains should remain neutral; detector-
+   driven dynamic amount performs the reduction.
+9. SATURATOR
+   Role-specific harmonic density. Main lead may use more drive than supporting
+   layers; keep wet mix controlled.
 
 Beat Pro serial module roles
 ----------------------------
-1. COMP: role-specific transient/density control.
-2. TONE SHAPE: broad role-specific tonal balance.
-3. PAN & WIDTH: role-appropriate stereo width and placement.
-4. STATIC CLEAN: corrective cuts for mud/boxiness.
-5. RESONANCE: narrower ring/resonance suppression.
-6. SATURATOR: role-specific harmonic density and wet blend.
+1. COMP
+   Role-specific transient/density control. Kick and 808 can use firmer control;
+   hats and percussion should remain lighter to preserve transients.
+2. TONE SHAPE
+   Broad role-specific tonal balance and the primary low cut.
+3. PAN & WIDTH
+   Kick and 808 are centered/mono-compatible. Snare and percussion use restrained
+   width. Hats and effects may use controlled pan/width. Melody layers can be
+   wider but should not be forced to extreme stereo.
+4. STATIC CLEAN
+   Corrective cuts for mud/boxiness; avoid turning this into a second broad
+   tone-shaping EQ.
+5. RESONANCE
+   Narrower ring/resonance suppression with higher Q than Static Clean.
+6. SATURATOR
+   Role-specific harmonic density; use more drive for kick/808 where useful,
+   less for hats, percussion and melodic material.
 
 Preset behaviour
 ----------------
-- Each Pro role has ten deterministic preset variations (no runtime randomness).
-- Each variation changes module frequency, gain, Q and/or dynamic amount,
-  compressor timing/ratio, saturation drive/mix and width where appropriate.
-- Vocal Pro variations additionally change De-Esser frequency, threshold and
-  range. The same Pro preset ID always recalls the same parameter values.
-- Pro EQ settings are written to the dedicated proEq module banks. They do not
-  rely on the Normal Mode eqBand parameter bank.
-- Beat Pro uses the full compressor/saturation chain. The Normal Beat Drum Bus
+- Each Pro role has ten deterministic voicings: Forward/Punch, Clean, Dense,
+  Natural, Bright, Smooth, Tight, Warm, Aggressive and Balanced.
+- The ten variations are restrained changes around role-specific anchors.
+  They are not ten arbitrary EQ curves or random settings.
+- Main Vocal and Vocal Layer 2 each expose only their own ten Pro presets.
+- Beat Pro exposes ten presets for the selected stem role.
+- Pro EQ settings are written to dedicated proEq module banks. They do not
+  write to the Normal Mode eqBand parameter bank.
+- Static Clean remains corrective; Spike Clean / Resonance remain narrow;
+  Tonal Control is the finishing EQ; Vocal Dynamic uses dynamic amount rather
+  than a static cut.
+- Every preset sets its own compressor threshold/ratio/attack/release,
+  saturation drive/wet mix, and role-appropriate width/pan.
+- Vocal Pro presets additionally set De-Esser frequency, threshold and range.
+- Beat Pro uses the Pro compressor/saturation path. Normal Beat's Drum Bus
   special-case remains exclusive to Normal Beat mode.
 
 AutoMix behaviour
 -----------------
 - Normal Vocal / Normal Beat AutoMix searches the Normal preset bank.
-- Vocal Pro AutoMix searches the Vocal Pro preset bank for the selected vocal
-  role; Beat Pro AutoMix searches the Beat Pro preset bank for the selected
-  beat role.
-- Pro AutoMix applies its measured EQ offsets to the Pro Tone Shape and final
-  tonal/resonance modules, not the inactive Normal EQ bank.
-- The selected preset ID and final AutoMix-adjusted parameters are saved to the
+- Vocal Pro AutoMix searches the ten presets for the selected Vocal Pro role.
+- Beat Pro AutoMix searches the ten presets for the selected Beat Pro role.
+- Pro AutoMix applies broad measured EQ offsets to Tone Shape; Vocal Pro may
+  also trim Tonal Control. Beat Pro Resonance is excluded from broad AutoMix
+  offsets because it is reserved for narrow ring suppression.
+- Pro AutoMix preserves the selected preset's role-specific width/pan settings;
+  the generic stereo-correlation width suggestion must not override Kick/808
+  centering or Vocal Layer 2 width choices.
+- Selected preset ID and final AutoMix-adjusted parameters are saved to the
   active role snapshot.
 
 Engineering note
 ----------------
-These are curated starting points, not a substitute for listening or source-
-specific decisions. Verify with representative vocals, drums, 808s and stereo
-melodies. Build and host testing are required before release.
+These are curated starting points, not fixed mastering recipes. The source
+audio, arrangement and gain staging determine the final settings. Build and
+host auditioning are required before release.

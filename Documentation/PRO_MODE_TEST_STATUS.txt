@@ -33,3 +33,11 @@ Build:
 - Test Vocal Pro De-Esser and Vocal Dynamic with the dedicated controls.
 
 Project version remains 1.0.0.
+
+
+PRESET GUIDELINE REWORK — 2026-12-19
+------------------------------------
+The latest source now has role-specific Pro preset voicings and role-filtered
+Vocal Pro preset menus. Source packaging and basic delimiter checks passed.
+This remains uncompiled and unauditioned; build with JUCE 8.0.6 / Visual Studio
+2022 and test every Pro role in a VST3 host before release.

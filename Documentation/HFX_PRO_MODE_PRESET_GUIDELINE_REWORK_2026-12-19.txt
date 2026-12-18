@@ -1,0 +1,24 @@
+HFX PRO MODE PRESET GUIDELINE REWORK — 2026-12-19
+=================================================
+
+Changes:
+- Reworked Pro preset voicings around role-specific vocal and beat targets.
+- Main Vocal and Vocal Layer 2 now show only their own ten Pro presets.
+- Beat Pro profiles have separate Kick, Snare, Percussion, Closed Hat,
+  Open Hat, EFX, 808/Bass and Melody spectral/compressor/saturation targets.
+- Compressor threshold, ratio, attack and release are role-specific and vary
+  intentionally by preset character.
+- Tone Shape provides broad tone and the primary low cut.
+- Static Clean is corrective; Spike Clean / Resonance are narrower.
+- Vocal Tonal Control is a distinct presence/air finishing stage.
+- Vocal Dynamic uses neutral static EQ with detector-driven dynamic reduction.
+- Pro presets write only to dedicated Pro EQ banks.
+- Saturation and width/pan are role-specific, with centered Kick/808 and
+  restrained stereo treatment for vocal lead and secondary layers.
+- Pro AutoMix preserves role-specific width/pan and does not use Beat Pro
+  Resonance as a broad EQ correction stage.
+
+Validation:
+- Source edits and ZIP packaging checks performed.
+- C++/JUCE compilation and Ableton audio audition are not completed here.
+- Treat as a source test candidate until built and auditioned in a VST3 host.
