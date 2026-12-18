@@ -1,25 +1,28 @@
 HFX PRO MODE PRESET + AUTOMIX UPDATE — 2026-12-19
 ================================================
 
-Implemented in this source update:
-- Added independent Pro Vocal and Pro Beat preset name banks.
-- Added dedicated Pro preset application for the six Pro EQ parameter banks.
-- Pro Vocal writes independent settings to Tone Shape, Static Clean,
-  Spike Clean, Tonal Control and Vocal Dynamic modules.
-- Pro Beat writes independent settings to Tone Shape, Static Clean and
-  Resonance modules.
-- Each Pro role has ten deterministic voicings with distinct EQ frequency,
-  gain/Q, dynamics, saturation and width settings.
-- Vocal Pro presets also configure De-Esser frequency, threshold and range.
-- AutoMix now selects from the matching Pro bank when Vocal Pro or Beat Pro
-  is selected, and applies EQ offsets to active Pro EQ modules.
-- Normal Mode AutoMix continues selecting from the existing Normal preset bank.
-- Beat Pro AutoMix uses the full Pro dynamics/saturation path; Normal Beat's
-  Drum Bus-only treatment is unchanged.
-- Added PRO_MODE_MIX_GUIDELINE.txt describing module intent and preset logic.
+Current source behaviour:
+- Normal Vocal / Normal Beat continue to use Normal preset banks.
+- Vocal Pro uses the ten presets for the selected vocal role.
+- Beat Pro uses the ten presets for the selected beat/stem role.
+- Each Pro role now starts from its own settings transcribed from the supplied
+  PRO MODE GUIDE screenshots.
+- Each of the ten Pro voicings applies restrained, deterministic variations
+  to the role anchor. Balanced is not a duplicate of Forward/Punch.
+- Vocal Pro applies role-specific De-Esser frequency, threshold and range.
+- Vocal Pro Vocal Dynamic uses neutral static gain and detector-driven reduction.
+- Beat Pro writes Tone Shape, Static Clean and Resonance to dedicated Pro EQ
+  banks; Vocal Pro writes its five EQ modules to dedicated Pro EQ banks.
+- Compressor, saturator and stereo controls are set to role-specific Pro values
+  and retained by the active role snapshot.
+- Normal Mode preset and AutoMix logic is unchanged.
+
+Reference material:
+- Documentation/PRO_MODE_MIX_GUIDELINE.txt
+- Documentation/PRO MODE GUIDE/ (238 role/module screenshots)
 
 Validation:
-- Source edits and ZIP packaging checked.
-- JUCE / Windows VST3 compilation and Ableton audio audition have not been
-  completed in this environment. Treat as a test candidate until built and
-  auditioned in a VST3 host.
+- Source archive and guide assets packaged.
+- Isolated C++17 syntax validation passed for the edited Pro preset branch.
+- Full JUCE / Windows VST3 compilation and Ableton audio audition have not
+  been completed. Treat this as a source test candidate until built and tested.

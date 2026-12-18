@@ -1,0 +1,67 @@
+HFX PRO MODE GUIDE — PRESET IMPLEMENTATION
+==========================================
+
+Reference
+---------
+The attached PRO MODE GUIDE archive was extracted and its role/module screenshots
+were used as the starting reference. The screenshots are included under
+Documentation/PRO MODE GUIDE/. The existing PRO_MODE_MIX_GUIDELINE.txt remains
+the module-order and DSP-behaviour specification.
+
+Preset architecture
+-------------------
+- Pro Mode has its own preset application branch and dedicated proEq parameter
+  banks. It does not write to Normal Mode eqBand parameters.
+- Beat Pro provides 100 role-specific preset selections across ten roles and is role-specific for Kick, Snare, Percussion, Closed Hat,
+  Open Hat, EFX, 808/Bass, Main Melody, Melody Layer 2 and Melody Layer 3.
+- Vocal Pro profiles are role-specific for Main Vocal and Vocal Layer 2.
+- Every role has ten deterministic voicings. The first voicing is the guide
+  anchor; the remaining nine make restrained, repeatable changes to frequency,
+  gain, Q, compressor response and saturation.
+- Balanced is intentionally distinct from the first Forward/Punch voicing.
+
+Module routing
+--------------
+Beat Pro:
+  Tone Shape (module 0) — broad tone and primary low-cut / high-cut.
+  Static Clean (module 1) — role-specific corrective/tonal cleanup bands.
+  Resonance (module 5) — narrower role-specific ring-control bands.
+  COMP, Pan & Width and Saturator use role-specific guide anchors.
+
+Vocal Pro:
+  Tone Shape (module 0) — broad tone and primary low cut.
+  Static Clean (module 1) — low-mid/boxiness correction.
+  Spike Clean (module 2) — narrow harshness/resonance control.
+  Tonal Control (module 3) — finishing presence/air stage.
+  Vocal Dynamic (module 4) — neutral static gain with detector-driven reduction.
+  De-Esser, COMP, Pan & Width and Saturator use role-specific guide anchors.
+
+Role anchors applied
+--------------------
+Beat role anchors include the guide compressor threshold/ratio/attack/release,
+width and left/right pan, saturator drive/tone/mix, and active Tone Shape,
+Static Clean and Resonance bands. Kick and 808 remain centered; Snare,
+Percussion, hats, EFX and melody layers retain their guide stereo intentions.
+
+Vocal anchors include the guide compressor values, Main Vocal centered width,
+Vocal Layer 2 supporting width/pan, separate De-Esser frequency/threshold/range,
+role-specific saturator settings, and distinct EQ module banks. Vocal Dynamic
+uses a neutral static gain curve with detector-driven upper-mid reduction.
+
+Preset variation policy
+-----------------------
+The ten voicings are ordered as:
+1 Forward/Punch, 2 Clean, 3 Dense, 4 Natural, 5 Bright,
+6 Smooth, 7 Tight, 8 Warm, 9 Aggressive, 10 Balanced.
+Variations do not replace the role anchor or create random EQ curves. The
+role's primary low cut, center/width intention and module responsibilities
+remain intact.
+
+Validation status
+-----------------
+- Source archive extracted and edited.
+- Guide screenshots extracted and included in Documentation.
+- Static delimiter and whitespace checks performed on edited C++ source.
+- JUCE compilation and Ableton/VST3 audio audition have not been completed in
+  this environment. Treat this as a source test candidate until built and
+  auditioned in the target DAW.

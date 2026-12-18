@@ -1,24 +1,34 @@
-HFX PRO MODE PRESET GUIDELINE REWORK — 2026-12-19
-=================================================
+HFX PRO MODE PRESET GUIDE IMPLEMENTATION — 2026-12-19
+====================================================
 
-Changes:
-- Reworked Pro preset voicings around role-specific vocal and beat targets.
-- Main Vocal and Vocal Layer 2 now show only their own ten Pro presets.
-- Beat Pro profiles have separate Kick, Snare, Percussion, Closed Hat,
-  Open Hat, EFX, 808/Bass and Melody spectral/compressor/saturation targets.
-- Compressor threshold, ratio, attack and release are role-specific and vary
-  intentionally by preset character.
-- Tone Shape provides broad tone and the primary low cut.
-- Static Clean is corrective; Spike Clean / Resonance are narrower.
-- Vocal Tonal Control is a distinct presence/air finishing stage.
-- Vocal Dynamic uses neutral static EQ with detector-driven dynamic reduction.
-- Pro presets write only to dedicated Pro EQ banks.
-- Saturation and width/pan are role-specific, with centered Kick/808 and
-  restrained stereo treatment for vocal lead and secondary layers.
-- Pro AutoMix preserves role-specific width/pan and does not use Beat Pro
-  Resonance as a broad EQ correction stage.
+The latest source now uses the user's PRO MODE GUIDE archive as the role-level
+starting reference. All 238 guide screenshots are included under
+Documentation/PRO MODE GUIDE/.
+
+Preset roles:
+- Vocal Pro: Main Vocal and Vocal Layer 2, each with ten presets (20 Vocal Pro presets total).
+- Beat Pro: Kick, Snare, Percussion, Closed Hat, Open Hat, EFX, 808/Bass,
+  Main Melody, Melody Layer 2 and Melody Layer 3, each with ten presets (20 Vocal Pro presets total).
+
+Guide module routing:
+- Vocal Pro: Tone Shape, Static Clean, Spike Clean, Tonal Control, De-Esser,
+  Vocal Dynamic and Saturator, with role-specific COMP and Pan & Width.
+- Beat Pro: Tone Shape, Static Clean, Resonance and Saturator, with
+  role-specific COMP and Pan & Width.
+
+The first voicing is the role's guide anchor. The other nine are restrained,
+deterministic variations around that anchor. The Balanced voicing is distinct
+from Forward/Punch. Pro EQ values are written only to dedicated Pro EQ banks;
+shared compressor/saturator/pan DSP controls receive Pro-specific role values
+and are stored with the active role snapshot.
+
+Static Clean, narrow resonance/spike control, Tonal Control and Vocal Dynamic
+retain separate responsibilities. Vocal Dynamic uses neutral static gain and
+detector-driven dynamic reduction. Normal Mode preset selection and processing
+remain unchanged.
 
 Validation:
-- Source edits and ZIP packaging checks performed.
-- C++/JUCE compilation and Ableton audio audition are not completed here.
-- Treat as a source test candidate until built and auditioned in a VST3 host.
+- Guide archive extracted; 238 PNG screenshots included.
+- Edited Pro preset branch passed isolated C++17 syntax validation.
+- Source delimiter checks and ZIP integrity checks passed.
+- Full JUCE build and Ableton/VST3 listening tests remain outstanding.
