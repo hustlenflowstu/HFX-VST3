@@ -246,8 +246,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
     f("drumBoom", "Drum Bus Boom", { 0.0f, 100.0f, 0.1f }, 0.0f, "%");
     // Dedicated Vocal Pro de-esser: frequency-selective detector and bounded attenuation.
     f("deEssFreq", "De-Esser Frequency", { 2500.0f, 12000.0f, 1.0f, 0.35f }, 6500.0f, "Hz");
-    f("deEssThreshold", "De-Esser Threshold", { -60.0f, 0.0f, 0.1f }, -24.0f, "dB");
-    f("deEssRange", "De-Esser Range", { 0.0f, 18.0f, 0.1f }, 6.0f, "dB");
+    f("deEssThreshold", "De-Esser Threshold", { -60.0f, 0.0f, 0.1f }, 0.0f, "dB");
+    f("deEssRange", "De-Esser Range", { 0.0f, 24.0f, 0.1f }, 0.0f, "dB");
     params.push_back(std::make_unique<AudioParameterChoice>(
         ParameterID { "trackMode", 1 }, "Track Mode",
         StringArray { "Vocal", "Beat", "Vocal Pro", "Beat Pro" }, 0));
@@ -279,6 +279,8 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     utilityGainSmoothed = 1.0f;
     drumDriveSmoothed = 1.135f;
     lowState = { 0.0f, 0.0f };
+    stereoSideLowState = 0.0f;
+    stereoWidthSmoothed = 1.0f;
     transientEnvelope = { 0.0f, 0.0f };
     toneLowState = { 0.0f, 0.0f };
     saturatorPreviousInput = { 0.0f, 0.0f };
@@ -523,7 +525,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     {
         const float deEssHz = juce::jlimit(2500.0f, 12000.0f, pDeEssFreq->load(std::memory_order_relaxed));
         for (int ch = 0; ch < 2; ++ch)
-            deEssFilters[(size_t)ch].setBandPass(sampleRateHz, deEssHz, 2.2f);
+            deEssFilters[(size_t)ch].setBandPass(sampleRateHz, deEssHz, 1.6f);
     }
     if (drumBusActive)
     {
@@ -601,7 +603,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             const float bandR = right != nullptr ? deEssFilters[1].process(xR) : bandL;
             const float thresholdDbDeEss = juce::jlimit(-60.0f, 0.0f,
                 pDeEssThreshold->load(std::memory_order_relaxed));
-            const float rangeDb = juce::jlimit(0.0f, 18.0f,
+            const float rangeDb = juce::jlimit(0.0f, 24.0f,
                 pDeEssRange->load(std::memory_order_relaxed));
             const float attack = std::exp(-1.0f / (0.001f * 0.8f * safeSampleRate));
             const float release = std::exp(-1.0f / (0.001f * 75.0f * safeSampleRate));
@@ -625,9 +627,10 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                     std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[0])), -120.0f);
                 const float overDb = envelopeDb - thresholdDbDeEss;
 
-                // Gentle 1.5 dB knee, 2:1 reduction above threshold.
-                // Range is the hard maximum attenuation in dB.
-                const float kneeDb = 1.5f;
+                // Wider 3 dB soft knee and a stronger 4:1 detector response.
+                // Range is the hard maximum attenuation in dB; lower Threshold
+                // values engage the detector earlier and produce more reduction.
+                const float kneeDb = 3.0f;
                 float reductionDb = 0.0f;
                 if (overDb > -0.5f * kneeDb && overDb < 0.5f * kneeDb)
                 {
@@ -635,7 +638,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                     reductionDb = (kneePosition * kneePosition) / (2.0f * kneeDb);
                 }
                 else if (overDb >= 0.5f * kneeDb)
-                    reductionDb = 0.5f * kneeDb + (overDb - 0.5f * kneeDb) * 0.5f;
+                    reductionDb = 0.5f * kneeDb + (overDb - 0.5f * kneeDb) * 0.75f;
 
                 const float reductionGain = juce::Decibels::decibelsToGain(
                     -juce::jlimit(0.0f, rangeDb, reductionDb));
@@ -823,8 +826,12 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 + monoMakerCoeff * stereoSideLowState;
             const float sideHighPassed = side - stereoSideLowState;
 
-            // Width is applied to the remaining side signal, then constant-power pan.
-            const float widenedSide = sideHighPassed * width;
+            // Smooth stereo width to avoid zipper noise during automation. 1.0 is
+            // neutral, values above 1 widen the SIDE channel, and 0 collapses it.
+            const float widthCoeff = std::exp(-1.0f / (0.015f * safeSampleRate));
+            stereoWidthSmoothed = widthCoeff * stereoWidthSmoothed
+                + (1.0f - widthCoeff) * width;
+            const float widenedSide = sideHighPassed * stereoWidthSmoothed;
             xL = (mid + widenedSide) * panLeft;
             xR = (mid - widenedSide) * panRight;
         }

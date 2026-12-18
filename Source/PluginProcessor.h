@@ -68,8 +68,8 @@ public:
     float polarLevelAt(int index) const noexcept;
     float compressorThresholdDb() const noexcept { return pThreshold->load(); }
     float deEsserFrequencyHz() const noexcept { return pDeEssFreq != nullptr ? pDeEssFreq->load() : 6500.0f; }
-    float deEsserThresholdDb() const noexcept { return pDeEssThreshold != nullptr ? pDeEssThreshold->load() : -24.0f; }
-    float deEsserRangeDb() const noexcept { return pDeEssRange != nullptr ? pDeEssRange->load() : 6.0f; }
+    float deEsserThresholdDb() const noexcept { return pDeEssThreshold != nullptr ? pDeEssThreshold->load() : 0.0f; }
+    float deEsserRangeDb() const noexcept { return pDeEssRange != nullptr ? pDeEssRange->load() : 0.0f; }
     float compressorRatio() const noexcept { return pRatio->load(); }
     float saturationDriveDb() const noexcept { return pDrive->load(); }
     float limiterCeilingDb() const noexcept { return pCeiling->load(); }
@@ -133,6 +133,7 @@ private:
     std::array<bool, 2> saturatorHasPrevious { false, false };
     std::atomic<float> eqDynamicDetector { 0.0f };
     float stereoSideLowState = 0.0f;
+    float stereoWidthSmoothed = 1.0f;
     juce::AudioBuffer<float> delayBuffer;
     int delayWrite = 0;
     std::array<float, 2> lowState { 0.0f, 0.0f };

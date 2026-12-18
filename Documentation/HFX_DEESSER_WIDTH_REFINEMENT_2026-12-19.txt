@@ -1,0 +1,18 @@
+HFX DE-ESSER + PAN/WIDTH REFINEMENT — 2026-12-19
+
+VOCAL PRO DE-ESSER
+- Threshold parameter range remains -60.0 dB to 0.0 dB; its initial/default value is now 0.0 dB.
+- Range parameter is 0.0 dB to 24.0 dB; its initial/default value is now 0.0 dB.
+- A lower threshold engages de-essing earlier. Range is the maximum permitted attenuation.
+- Detector band-pass Q is widened from 2.2 to 1.6 for a less narrow sibilance detection region.
+- Soft-knee detector uses a stronger 4:1 above-threshold response and a 3 dB knee, capped by Range.
+- UI draws a live Range guide whose length scales linearly from 0 to 24 dB with the Range control.
+
+PAN & WIDTH
+- Retains Mid/Side widening: Width 100% is neutral, below 100% narrows, above 100% widens, and 200% is the maximum setting.
+- Width changes are smoothed over 15 ms to reduce zipper noise during knob movement/automation.
+- Stereo field visualization continues to analyze the post-processed L/R output, so it follows actual output changes.
+- A mono input has no Side information to expand; stereo widening requires stereo input or an intentional stereo effect.
+
+VALIDATION
+- Source changes applied. A Windows JUCE/VST3 build and in-host audio test are still required before release.

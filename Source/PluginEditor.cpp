@@ -221,7 +221,7 @@ void HFXSpectrumView::paint(juce::Graphics& g)
         const float pi = juce::MathConstants<float>::pi;
 
         g.setColour(HFXColours::muted);
-        g.drawText("POLAR LEVEL", r.toNearestInt().withHeight(18).reduced(8, 0),
+        g.drawText("STEREO FIELD  |  POST-PROCESS L/R ENERGY", r.toNearestInt().withHeight(18).reduced(8, 0),
                    juce::Justification::centredTop);
 
         // Semi-circular polar grid.
@@ -306,10 +306,25 @@ void HFXSpectrumView::paint(juce::Graphics& g)
         g.fillEllipse(x - 20.0f, r.getY() + 8.0f, 40.0f, r.getHeight() - 30.0f);
         g.setColour(HFXColours::orange);
         g.drawVerticalLine((int)x, r.getY() + 8.0f, r.getBottom() - 20.0f);
+
+        // Dynamic reduction-depth guide: its length is proportional to the
+        // Range knob (0..24 dB), so the graph reflects the actual max cut.
+        const float rangeDb = juce::jlimit(0.0f, 24.0f, processor.deEsserRangeDb());
+        const float guideTop = r.getY() + 38.0f;
+        const float guideMax = juce::jmax(12.0f, r.getHeight() - 76.0f);
+        const float guideLength = guideMax * (rangeDb / 24.0f);
+        const float guideX = juce::jlimit(r.getX() + 8.0f, r.getRight() - 8.0f, x + 13.0f);
+        g.setColour(HFXColours::orange.withAlpha(0.22f));
+        g.drawLine(guideX, guideTop, guideX, guideTop + guideMax, 5.0f);
+        g.setColour(HFXColours::orange);
+        if (guideLength > 0.5f)
+            g.drawLine(guideX, guideTop, guideX, guideTop + guideLength, 5.0f);
+        g.fillEllipse(guideX - 3.5f, guideTop + guideLength - 3.5f, 7.0f, 7.0f);
+
         g.setFont(12.0f);
         g.drawText("TARGET " + juce::String((int)freq) + " Hz  |  THRESHOLD "
             + juce::String(processor.deEsserThresholdDb(), 1) + " dB  |  RANGE "
-            + juce::String(processor.deEsserRangeDb(), 1) + " dB",
+            + juce::String(rangeDb, 1) + " dB MAX CUT",
             r.toNearestInt().reduced(12, 8), juce::Justification::topLeft);
     }
     else // Limiter: peak history and ceiling line
