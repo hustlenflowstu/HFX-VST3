@@ -321,8 +321,12 @@ bool HFXAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto in = layouts.getMainInputChannelSet();
     const auto out = layouts.getMainOutputChannelSet();
-    return in == out
-        && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
+    const bool supportedInput = (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+    const bool supportedOutput = (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
+    // Accept mono sources on mono or stereo output buses. A mono source remains
+    // mono for analysis; stereo widening is only meaningful when an L/R output exists.
+    return supportedInput && supportedOutput
+        && !(in == juce::AudioChannelSet::stereo() && out == juce::AudioChannelSet::mono());
 }
 
 void HFXAudioProcessor::updateParameters()
@@ -398,9 +402,17 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int channels = juce::jmin(2, buffer.getNumChannels());
     const int samples = buffer.getNumSamples();
     if (channels == 0 || samples == 0) return;
+    const bool monoInput = getTotalNumInputChannels() == 1;
+    monoInputDetected.store(monoInput, std::memory_order_relaxed);
 
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c)
         buffer.clear(c, 0, samples);
+
+    // For hosts that negotiate a mono-input / stereo-output bus, duplicate the
+    // mono source into both output channels before the shared stereo DSP/analysis.
+    // This keeps spectrum and polar analysis valid instead of reading a silent R.
+    if (getTotalNumInputChannels() == 1 && getTotalNumOutputChannels() == 2 && buffer.getNumChannels() > 1)
+        buffer.copyFrom(1, 0, buffer, 0, 0, samples);
 
     analyzeAutoMix(buffer);
 
@@ -525,7 +537,7 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     {
         const float deEssHz = juce::jlimit(2500.0f, 12000.0f, pDeEssFreq->load(std::memory_order_relaxed));
         for (int ch = 0; ch < 2; ++ch)
-            deEssFilters[(size_t)ch].setBandPass(sampleRateHz, deEssHz, 1.6f);
+            deEssFilters[(size_t)ch].setBandPass(sampleRateHz, deEssHz, 1.0f);
     }
     if (drumBusActive)
     {
@@ -597,54 +609,57 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
         if (vocalProMode)
         {
-            // Split-band de-essing: detect energy around the selected sibilance band,
-            // then attenuate only that band. The Range parameter caps reduction.
+            // Professional split-band de-essing: detect the selected sibilance band,
+            // smooth its amplitude envelope, then attenuate only that band. Threshold
+            // is the detector level in dBFS; Range is the hard maximum cut in dB.
             const float bandL = deEssFilters[0].process(xL);
             const float bandR = right != nullptr ? deEssFilters[1].process(xR) : bandL;
             const float thresholdDbDeEss = juce::jlimit(-60.0f, 0.0f,
                 pDeEssThreshold->load(std::memory_order_relaxed));
             const float rangeDb = juce::jlimit(0.0f, 24.0f,
                 pDeEssRange->load(std::memory_order_relaxed));
-            const float attack = std::exp(-1.0f / (0.001f * 0.8f * safeSampleRate));
-            const float release = std::exp(-1.0f / (0.001f * 75.0f * safeSampleRate));
+            constexpr float attackMsDeEss = 0.7f;
+            constexpr float releaseMsDeEss = 65.0f;
+            const float attack = std::exp(-1.0f / (0.001f * attackMsDeEss * safeSampleRate));
+            const float release = std::exp(-1.0f / (0.001f * releaseMsDeEss * safeSampleRate));
             if (deEssSolo.load(std::memory_order_relaxed))
             {
-                // Audition only the selected detector band; no gain reduction.
                 xL = bandL;
                 if (right != nullptr) xR = bandR;
             }
-            else if (rangeDb > 0.0f)
+            else
             {
-                // Stereo-linked detector: both channels receive the same gain
-                // reduction, preventing the stereo image from moving on S sounds.
+                // Peak-linked detector preserves stereo stability and works on mono
+                // because the absent right channel is explicitly mirrored from left.
                 const float detectorPeak = juce::jmax(std::abs(bandL), std::abs(bandR));
-                const float detectorPower = detectorPeak * detectorPeak;
-                const float coeff = detectorPower > deEssEnvelope[0] ? attack : release;
-                deEssEnvelope[0] = coeff * deEssEnvelope[0] + (1.0f - coeff) * detectorPower;
+                const float coeff = detectorPeak > deEssEnvelope[0] ? attack : release;
+                deEssEnvelope[0] = coeff * deEssEnvelope[0] + (1.0f - coeff) * detectorPeak;
                 deEssEnvelope[1] = deEssEnvelope[0];
 
                 const float envelopeDb = juce::Decibels::gainToDecibels(
-                    std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[0])), -120.0f);
+                    juce::jmax(1.0e-9f, deEssEnvelope[0]), -120.0f);
                 const float overDb = envelopeDb - thresholdDbDeEss;
-
-                // Wider 3 dB soft knee and a stronger 4:1 detector response.
-                // Range is the hard maximum attenuation in dB; lower Threshold
-                // values engage the detector earlier and produce more reduction.
-                const float kneeDb = 3.0f;
+                constexpr float kneeDb = 6.0f;
+                constexpr float ratio = 6.0f;
+                constexpr float slope = 1.0f - (1.0f / ratio);
                 float reductionDb = 0.0f;
-                if (overDb > -0.5f * kneeDb && overDb < 0.5f * kneeDb)
+                if (overDb <= -0.5f * kneeDb)
+                    reductionDb = 0.0f;
+                else if (overDb < 0.5f * kneeDb)
                 {
                     const float kneePosition = overDb + 0.5f * kneeDb;
-                    reductionDb = (kneePosition * kneePosition) / (2.0f * kneeDb);
+                    reductionDb = slope * kneePosition * kneePosition / (2.0f * kneeDb);
                 }
-                else if (overDb >= 0.5f * kneeDb)
-                    reductionDb = 0.5f * kneeDb + (overDb - 0.5f * kneeDb) * 0.75f;
+                else
+                    reductionDb = slope * overDb;
 
-                const float reductionGain = juce::Decibels::decibelsToGain(
-                    -juce::jlimit(0.0f, rangeDb, reductionDb));
-                xL -= bandL * (1.0f - reductionGain);
-                if (right != nullptr)
-                    xR -= bandR * (1.0f - reductionGain);
+                // Range=0 means no attenuation; increasing Range raises the actual
+                // maximum split-band reduction, independent of the graph rendering.
+                const float appliedReductionDb = juce::jmin(rangeDb, juce::jmax(0.0f, reductionDb));
+                const float reductionGain = juce::Decibels::decibelsToGain(-appliedReductionDb);
+                const float attenuation = 1.0f - reductionGain;
+                xL -= bandL * attenuation;
+                if (right != nullptr) xR -= bandR * attenuation;
             }
         }
 

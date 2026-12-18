@@ -1,0 +1,27 @@
+HFX SOURCE UPDATE — DE-ESSER DSP + MONO PAN/WIDTH ANALYSIS
+Date: 2026-12-19
+
+VOCAL PRO DE-ESSER
+- Removed the Range-proportional vertical guide from the De-Esser graph.
+- The graph remains a live spectrum display with a selected frequency marker.
+- Threshold remains a dBFS detector threshold (-60 dB to 0 dB), default 0.0 dB.
+- Range remains the maximum split-band attenuation (0 dB to 24 dB), default 0.0 dB.
+- Reworked detector smoothing to track band amplitude with 0.7 ms attack and 65 ms release.
+- Uses a 6:1 detector curve with a 6 dB soft knee and caps attenuation at the Range setting.
+- Applies attenuation only to the selected band, preserving the rest of the vocal spectrum.
+- Stereo-linked gain reduction is retained; mono input uses the left detector correctly.
+- De-Esser frequency band-pass Q changed to 1.0 for a broader, more usable detection region.
+
+PAN & WIDTH / MONO ANALYSIS
+- The plugin now accepts mono input with mono or stereo output bus layouts.
+- For mono-input/stereo-output host configurations, the mono source is copied to both
+  output channels before DSP and analysis, preventing a silent-right-channel analysis bug.
+- Mono input is explicitly identified in the stereo-field display as centered mono input.
+- Mono analysis reports a centered image/correlation of +1.0; it does not invent stereo width.
+- A mono-only output bus cannot produce a stereo image. Genuine width processing requires
+  the host to provide a stereo output bus or a stereo source.
+
+BUILD / VALIDATION
+- Source-level changes only. A JUCE build was not run in this environment because the
+  JUCE dependency is not present in the uploaded build cache and external fetching is unavailable.
+- Must be compiled and tested in the user's Windows/JUCE environment before release.

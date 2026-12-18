@@ -76,6 +76,7 @@ public:
     float leftPeakDb() const noexcept { return leftPeak.load(); }
     float rightPeakDb() const noexcept { return rightPeak.load(); }
     float stereoCorrelation() const noexcept { return stereoCorrelationValue.load(std::memory_order_relaxed); }
+    bool isMonoInput() const noexcept { return monoInputDetected.load(std::memory_order_relaxed); }
     float outputRmsDb() const noexcept { return outputRms.load(); }
     void setEqSolo(bool enabled, int band, int module = -1) noexcept
     {
@@ -175,6 +176,7 @@ private:
 
     std::atomic<float> leftPeak { -90.0f }, rightPeak { -90.0f }, outputRms { -90.0f };
     std::atomic<float> stereoCorrelationValue { 1.0f };
+    std::atomic<bool> monoInputDetected { false };
     std::atomic<float> compressorGR { 0.0f }, limiterGR { 0.0f };
 
     static constexpr int fftOrder = 12;

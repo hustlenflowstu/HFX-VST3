@@ -221,8 +221,10 @@ void HFXSpectrumView::paint(juce::Graphics& g)
         const float pi = juce::MathConstants<float>::pi;
 
         g.setColour(HFXColours::muted);
-        g.drawText("STEREO FIELD  |  POST-PROCESS L/R ENERGY", r.toNearestInt().withHeight(18).reduced(8, 0),
-                   juce::Justification::centredTop);
+        g.drawText(processor.isMonoInput()
+                       ? "MONO INPUT  |  CENTERED SIGNAL ANALYSIS"
+                       : "STEREO FIELD  |  POST-PROCESS L/R ENERGY",
+                   r.toNearestInt().withHeight(18).reduced(8, 0), juce::Justification::centredTop);
 
         // Semi-circular polar grid.
         g.setColour(HFXColours::grid);
@@ -280,7 +282,7 @@ void HFXSpectrumView::paint(juce::Graphics& g)
 
         const float corr = processor.stereoCorrelation();
         g.setColour(HFXColours::muted);
-        g.drawText("CORRELATION " + juce::String(corr, 2),
+        g.drawText(processor.isMonoInput() ? "MONO  |  WIDTH UNAVAILABLE IN MONO BUS" : "CORRELATION " + juce::String(corr, 2),
                    r.toNearestInt().reduced(10, 22).withHeight(16),
                    juce::Justification::topRight);
     }
@@ -307,24 +309,13 @@ void HFXSpectrumView::paint(juce::Graphics& g)
         g.setColour(HFXColours::orange);
         g.drawVerticalLine((int)x, r.getY() + 8.0f, r.getBottom() - 20.0f);
 
-        // Dynamic reduction-depth guide: its length is proportional to the
-        // Range knob (0..24 dB), so the graph reflects the actual max cut.
+        // Keep the graph focused on the live spectrum and selected detection band.
+        // Threshold and Range are DSP controls, not decorative graph geometry.
         const float rangeDb = juce::jlimit(0.0f, 24.0f, processor.deEsserRangeDb());
-        const float guideTop = r.getY() + 38.0f;
-        const float guideMax = juce::jmax(12.0f, r.getHeight() - 76.0f);
-        const float guideLength = guideMax * (rangeDb / 24.0f);
-        const float guideX = juce::jlimit(r.getX() + 8.0f, r.getRight() - 8.0f, x + 13.0f);
-        g.setColour(HFXColours::orange.withAlpha(0.22f));
-        g.drawLine(guideX, guideTop, guideX, guideTop + guideMax, 5.0f);
-        g.setColour(HFXColours::orange);
-        if (guideLength > 0.5f)
-            g.drawLine(guideX, guideTop, guideX, guideTop + guideLength, 5.0f);
-        g.fillEllipse(guideX - 3.5f, guideTop + guideLength - 3.5f, 7.0f, 7.0f);
-
         g.setFont(12.0f);
         g.drawText("TARGET " + juce::String((int)freq) + " Hz  |  THRESHOLD "
             + juce::String(processor.deEsserThresholdDb(), 1) + " dB  |  RANGE "
-            + juce::String(rangeDb, 1) + " dB MAX CUT",
+            + juce::String(rangeDb, 1) + " dB MAX REDUCTION",
             r.toNearestInt().reduced(12, 8), juce::Justification::topLeft);
     }
     else // Limiter: peak history and ceiling line
