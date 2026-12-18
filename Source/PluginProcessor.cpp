@@ -605,31 +605,43 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 pDeEssRange->load(std::memory_order_relaxed));
             const float attack = std::exp(-1.0f / (0.001f * 0.8f * safeSampleRate));
             const float release = std::exp(-1.0f / (0.001f * 75.0f * safeSampleRate));
-            auto reduceSibilance = [&](float band, int channel)
-            {
-                const auto ch = (size_t)channel;
-                const float detectorPower = band * band;
-                const float coeff = detectorPower > deEssEnvelope[ch] ? attack : release;
-                deEssEnvelope[ch] = coeff * deEssEnvelope[ch] + (1.0f - coeff) * detectorPower;
-                const float envelopeDb = juce::Decibels::gainToDecibels(
-                    std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[ch])), -120.0f);
-                const float overDb = juce::jmax(0.0f, envelopeDb - thresholdDbDeEss);
-                // Soft-knee onset avoids abrupt lisping; Range is the hard
-                // maximum attenuation, independent for left and right.
-                const float reductionDb = juce::jlimit(0.0f, rangeDb, overDb * 0.90f);
-                return juce::Decibels::decibelsToGain(-reductionDb);
-            };
             if (deEssSolo.load(std::memory_order_relaxed))
             {
                 // Audition only the selected detector band; no gain reduction.
                 xL = bandL;
                 if (right != nullptr) xR = bandR;
             }
-            else
+            else if (rangeDb > 0.0f)
             {
-                xL -= bandL * (1.0f - reduceSibilance(bandL, 0));
+                // Stereo-linked detector: both channels receive the same gain
+                // reduction, preventing the stereo image from moving on S sounds.
+                const float detectorPeak = juce::jmax(std::abs(bandL), std::abs(bandR));
+                const float detectorPower = detectorPeak * detectorPeak;
+                const float coeff = detectorPower > deEssEnvelope[0] ? attack : release;
+                deEssEnvelope[0] = coeff * deEssEnvelope[0] + (1.0f - coeff) * detectorPower;
+                deEssEnvelope[1] = deEssEnvelope[0];
+
+                const float envelopeDb = juce::Decibels::gainToDecibels(
+                    std::sqrt(juce::jmax(1.0e-12f, deEssEnvelope[0])), -120.0f);
+                const float overDb = envelopeDb - thresholdDbDeEss;
+
+                // Gentle 1.5 dB knee, 2:1 reduction above threshold.
+                // Range is the hard maximum attenuation in dB.
+                const float kneeDb = 1.5f;
+                float reductionDb = 0.0f;
+                if (overDb > -0.5f * kneeDb && overDb < 0.5f * kneeDb)
+                {
+                    const float kneePosition = overDb + 0.5f * kneeDb;
+                    reductionDb = (kneePosition * kneePosition) / (2.0f * kneeDb);
+                }
+                else if (overDb >= 0.5f * kneeDb)
+                    reductionDb = 0.5f * kneeDb + (overDb - 0.5f * kneeDb) * 0.5f;
+
+                const float reductionGain = juce::Decibels::decibelsToGain(
+                    -juce::jlimit(0.0f, rangeDb, reductionDb));
+                xL -= bandL * (1.0f - reductionGain);
                 if (right != nullptr)
-                    xR -= bandR * (1.0f - reduceSibilance(bandR, 1));
+                    xR -= bandR * (1.0f - reductionGain);
             }
         }
 
@@ -658,8 +670,9 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         }
         else
         {
-            // Full vocal / 808 / melody chain: linked compression, transient control,
-            // saturation, Utility gain and peak limiting.
+            // Full Vocal / Beat Pro / 808 / melody chain: linked compression,
+            // transient control, saturation, stereo processing, Utility gain and
+            // peak limiting. Beat Pro deliberately enters this path for every tab.
             float detectorPower = right != nullptr
                 ? 0.5f * (xL * xL + xR * xR) : xL * xL;
             if (!std::isfinite(detectorPower))

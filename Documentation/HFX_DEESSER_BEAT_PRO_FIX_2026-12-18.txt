@@ -1,0 +1,53 @@
+HFX DE-ESSER + BEAT PRO FUNCTIONALITY FIX
+========================================
+
+Changes in this candidate
+-------------------------
+1. VOCAL PRO / DE-ESSER
+   - Kept the dedicated frequency-selective split-band detector and attenuation.
+   - Changed detection to stereo-linked peak sensing so left/right receive the
+     same gain reduction and sibilance does not pull the stereo image.
+   - Added a gentle 1.5 dB soft knee and 2:1 reduction above threshold.
+   - RANGE remains the maximum attenuation cap (0 to 18 dB).
+   - THRESHOLD controls the detector level (-60 to 0 dB).
+   - FREQ continues to tune the band-pass detector (2.5 to 12 kHz).
+   - SOLO FREQ auditions the detector band without applying reduction.
+   - Setting RANGE to 0 disables gain reduction.
+
+2. BEAT PRO
+   - Verified all six visible tabs have active parameter mappings:
+       COMP       -> Threshold / Ratio / Attack / Release
+       TONE SHAPE -> independent Pro EQ module 0
+       PAN & WIDTH-> Width / Left Pan / Right Pan
+       STATIC CLEAN -> independent Pro EQ module 1
+       RESONANCE  -> independent Pro EQ module 5
+       SATURATOR  -> Drive / Tone / Mix
+   - Confirmed the Beat Pro processing route enters the full dynamics,
+     saturation, stereo, utility and limiter path (not the legacy Drum Bus-only
+     route). Its three EQ modules run serially: Tone Shape -> Static Clean
+     -> Resonance.
+   - Updated source comments to make this route explicit.
+
+Important validation note
+-------------------------
+This source update has not been compiled or tested inside a DAW in this
+environment. Build the VST3 with the included Windows CMake/JUCE workflow,
+then test in Ableton Live or another VST3 host.
+
+Suggested test sequence
+-----------------------
+A. De-Esser
+   - Load VOCAL PRO, select DE-ESSER, play a vocal with strong S / SH sounds.
+   - Sweep FREQ from 4 to 10 kHz to find the sibilance band.
+   - Lower THRESHOLD until gain reduction becomes audible.
+   - Increase RANGE from 0 to 6-9 dB to set the maximum reduction.
+   - Toggle SOLO FREQ to confirm the detector band, then turn it off.
+   - Confirm left/right image remains stable on stereo material.
+
+B. Beat Pro
+   - Select BEAT PRO and test each of the six tabs with audio playing.
+   - COMP: move threshold/ratio/attack/release and confirm compressor GR changes.
+   - TONE SHAPE / STATIC CLEAN / RESONANCE: adjust EQ frequency/gain/Q/dynamic.
+   - PAN & WIDTH: adjust width and left/right pan.
+   - SATURATOR: adjust drive/tone/mix and compare bypass.
+   - Confirm no Beat Pro tab activates the Standard Beat Drum Bus.
