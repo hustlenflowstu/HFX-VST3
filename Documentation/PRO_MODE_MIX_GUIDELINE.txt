@@ -1,0 +1,59 @@
+HFX PRO MODE MIX GUIDELINE — IMPLEMENTATION NOTES
+=================================================
+
+Purpose
+-------
+Pro Mode presets are separate from Normal Mode presets. AutoMix in Normal
+Mode selects from the Normal preset bank; AutoMix in Vocal Pro / Beat Pro
+selects from the corresponding Pro preset bank.
+
+Vocal Pro serial module roles
+-----------------------------
+1. COMP: controlled peak/dynamic shaping with preset-specific threshold,
+   ratio, attack and release.
+2. TONE SHAPE: broad role-appropriate tonal balance and the primary low cut.
+3. PAN & WIDTH: centered main vocal; controlled width for secondary layers.
+4. STATIC CLEAN: corrective low-mid and boxiness cleanup.
+5. SPIKE CLEAN: narrower harshness/resonance control.
+6. TONAL CTRL: presence and air shaping, distinct from broad tone shaping.
+7. DE-ESSER: preset-specific detection frequency, threshold and maximum range.
+8. VOCAL DYN: dedicated dynamic EQ values for upper-mid control.
+9. SATURATOR: preset-specific drive, tone and wet blend.
+
+Beat Pro serial module roles
+----------------------------
+1. COMP: role-specific transient/density control.
+2. TONE SHAPE: broad role-specific tonal balance.
+3. PAN & WIDTH: role-appropriate stereo width and placement.
+4. STATIC CLEAN: corrective cuts for mud/boxiness.
+5. RESONANCE: narrower ring/resonance suppression.
+6. SATURATOR: role-specific harmonic density and wet blend.
+
+Preset behaviour
+----------------
+- Each Pro role has ten deterministic preset variations (no runtime randomness).
+- Each variation changes module frequency, gain, Q and/or dynamic amount,
+  compressor timing/ratio, saturation drive/mix and width where appropriate.
+- Vocal Pro variations additionally change De-Esser frequency, threshold and
+  range. The same Pro preset ID always recalls the same parameter values.
+- Pro EQ settings are written to the dedicated proEq module banks. They do not
+  rely on the Normal Mode eqBand parameter bank.
+- Beat Pro uses the full compressor/saturation chain. The Normal Beat Drum Bus
+  special-case remains exclusive to Normal Beat mode.
+
+AutoMix behaviour
+-----------------
+- Normal Vocal / Normal Beat AutoMix searches the Normal preset bank.
+- Vocal Pro AutoMix searches the Vocal Pro preset bank for the selected vocal
+  role; Beat Pro AutoMix searches the Beat Pro preset bank for the selected
+  beat role.
+- Pro AutoMix applies its measured EQ offsets to the Pro Tone Shape and final
+  tonal/resonance modules, not the inactive Normal EQ bank.
+- The selected preset ID and final AutoMix-adjusted parameters are saved to the
+  active role snapshot.
+
+Engineering note
+----------------
+These are curated starting points, not a substitute for listening or source-
+specific decisions. Verify with representative vocals, drums, 808s and stereo
+melodies. Build and host testing are required before release.

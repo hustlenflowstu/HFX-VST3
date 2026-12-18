@@ -1,0 +1,25 @@
+HFX PRO MODE PRESET + AUTOMIX UPDATE — 2026-12-19
+================================================
+
+Implemented in this source update:
+- Added independent Pro Vocal and Pro Beat preset name banks.
+- Added dedicated Pro preset application for the six Pro EQ parameter banks.
+- Pro Vocal writes independent settings to Tone Shape, Static Clean,
+  Spike Clean, Tonal Control and Vocal Dynamic modules.
+- Pro Beat writes independent settings to Tone Shape, Static Clean and
+  Resonance modules.
+- Each Pro role has ten deterministic voicings with distinct EQ frequency,
+  gain/Q, dynamics, saturation and width settings.
+- Vocal Pro presets also configure De-Esser frequency, threshold and range.
+- AutoMix now selects from the matching Pro bank when Vocal Pro or Beat Pro
+  is selected, and applies EQ offsets to active Pro EQ modules.
+- Normal Mode AutoMix continues selecting from the existing Normal preset bank.
+- Beat Pro AutoMix uses the full Pro dynamics/saturation path; Normal Beat's
+  Drum Bus-only treatment is unchanged.
+- Added PRO_MODE_MIX_GUIDELINE.txt describing module intent and preset logic.
+
+Validation:
+- Source edits and ZIP packaging checked.
+- JUCE / Windows VST3 compilation and Ableton audio audition have not been
+  completed in this environment. Treat as a test candidate until built and
+  auditioned in a VST3 host.
