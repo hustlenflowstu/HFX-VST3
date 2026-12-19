@@ -1,0 +1,54 @@
+HFX MODE / ROLE / PRESET STATE AND AUDIO CONTINUITY FIX
+Date: 2026-12-19
+
+User-reported issues:
+1. Audio can stop after changing Track Mode or Stem Role.
+2. Selecting a mode or role can unexpectedly change tab values even when no
+   preset was deliberately selected.
+3. A role with no selected preset must show factory-default values across tabs.
+
+Root cause addressed:
+- Per-role APVTS snapshots included the global "bypass" parameter. Restoring a
+  role snapshot could therefore restore Bypass=ON and processBlock() would
+  return the input buffer unchanged from the HFX processing path. This appeared
+  as HFX suddenly stopping its processing after a mode/role switch.
+- restoreCurrentRoleState() previously restored any available snapshot even if
+  the stored preset ID was zero. That allowed old manual/stale parameter values
+  to reappear while the preset selector showed no selected preset.
+- The explicit Track Mode ComboBox callback did not update lastPresetMode,
+  causing the timer's mode-change fallback to repeat the same UI state switch.
+
+Changes:
+- Per-role snapshot restoration now excludes trackMode, stemRole AND bypass.
+  Bypass remains a global user control and cannot be changed by switching roles.
+- If a role has no explicitly selected preset (preset ID 0), all shared and Pro
+  EQ, dynamics, saturation, stereo, utility, drum bus and de-esser parameters
+  are returned to their APVTS factory defaults. The preset selector remains in
+  its role-specific placeholder state; no preset is loaded automatically.
+- If a preset ID exists but its snapshot is missing or invalid, HFX safely
+  resets to defaults and repairs that role's stored preset ID to zero.
+- Preset-backed role snapshots still restore normally, but never restore global
+  bypass or overwrite the currently selected mode/role.
+- Explicit UI mode changes update lastPresetMode immediately so the timer does
+  not process the same UI transition a second time. The timer fallback remains
+  available for host-side parameter changes.
+- No DSP algorithms, factory preset values, UI layout, parameter IDs or Normal
+  Mode preset definitions were intentionally changed.
+
+Validation performed:
+- Source-level checks for bypass exclusion, no-preset default reset, corrupt
+  snapshot fallback, and duplicate mode-transition prevention.
+- ZIP integrity check.
+- Not compiled or tested in Ableton/other DAWs in this environment. A Windows
+  JUCE 8.0.6 build and DAW validation are still required before release.
+
+Recommended test sequence:
+1. Insert HFX on an audible track and confirm audio passes with factory defaults.
+2. Switch VOCAL -> VOCAL PRO -> BEAT PRO -> BEAT and confirm audio never stops.
+3. Change Stem Role repeatedly without selecting a preset; confirm all controls
+   show their factory defaults and the preset selector remains unselected.
+4. Select one preset, switch away and back; confirm only that role's chosen
+   preset is restored.
+5. Toggle Bypass ON, switch modes/roles, and confirm Bypass remains ON; toggle
+   it OFF and confirm processing resumes.
+6. Repeat with two HFX instances on separate tracks.

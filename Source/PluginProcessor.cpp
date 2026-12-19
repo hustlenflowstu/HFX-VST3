@@ -1264,8 +1264,8 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
             continue;
 
         const auto parameterId = parameterState.getProperty("id").toString();
-        if (parameterId.isEmpty() || parameterId == "trackMode" || parameterId == "stemRole")
-            continue; // The currently selected mode/role must remain active.
+        if (parameterId.isEmpty() || parameterId == "trackMode" || parameterId == "stemRole" || parameterId == "bypass")
+            continue; // Mode, role and global bypass must never be restored per-role.
 
         if (auto* parameter = apvts.getParameter(parameterId))
         {

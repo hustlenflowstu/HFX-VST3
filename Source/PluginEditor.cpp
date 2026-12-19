@@ -461,6 +461,10 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
         if (auto* modeParam = processor.state().getParameter("trackMode"))
             modeParam->setValueNotifyingHost(modeParam->convertTo0to1((float) selectedMode));
 
+        // The ComboBox callback already handles this mode transition. Keep the
+        // timer's host-automation fallback from processing the same change twice.
+        lastPresetMode = trackMode.getSelectedId();
+
         refreshRoleChoices();
         activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
@@ -646,21 +650,9 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     if (activeRoleStateKey < 0)
         return;
 
-    // Restore parameters first, then the saved preset selector. Do not fire
-    // onChange here: opening the plugin must never apply a different preset.
-    const bool hasSavedRoleState = processor.restoreRoleSnapshot(activeRoleStateKey);
-    int savedPreset = processor.getRolePresetId(activeRoleStateKey);
-    const auto setPresetPlaceholder = [this]()
+    const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
+    const auto resetToFactoryDefaults = [this]()
     {
-        // Keep the role-specific title visible while no actual preset is selected.
-        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
-    };
-
-    if (!hasSavedRoleState)
-    {
-        // A newly inserted HFX instance (or a role never configured in this
-        // instance) must start from the plugin's factory parameter defaults.
-        // Do not silently load a guide preset or inherit another role's mix.
         static const char* const resettableParameterIds[] {
             "eqFreq", "eqGain", "eqQ",
             "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0", "eqBandType0",
@@ -678,6 +670,7 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
         for (const auto* parameterId : resettableParameterIds)
             if (auto* parameter = processor.state().getParameter(parameterId))
                 parameter->setValueNotifyingHost(parameter->getDefaultValue());
+
         for (int module = 0; module < 6; ++module)
             for (int band = 0; band < 5; ++band)
             {
@@ -686,20 +679,30 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
                     if (auto* parameter = processor.state().getParameter(prefix + suffix))
                         parameter->setValueNotifyingHost(parameter->getDefaultValue());
             }
+    };
 
-        // Keep the active Track Mode, Stem Role and Bypass selection intact.
+    // A role with no explicitly selected preset must remain at factory defaults.
+    // Do not restore a stale/manual snapshot in this state: changing mode or
+    // role must never silently apply an old preset's EQ/comp/saturation values.
+    bool restoredPresetState = false;
+    if (savedPreset > 0)
+        restoredPresetState = processor.restoreRoleSnapshot(activeRoleStateKey);
+
+    if (!restoredPresetState)
+    {
+        resetToFactoryDefaults();
         presetBox.setSelectedId(0, juce::dontSendNotification);
-        setPresetPlaceholder();
-        savedPreset = 0;
+        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
+        // Repair a stale preset ID if its saved snapshot is missing/corrupt.
+        if (savedPreset > 0)
+            processor.storeRoleSnapshot(activeRoleStateKey, 0);
     }
     else
     {
-        // Restore the preset that belongs to this plugin instance and role.
+        // Restore only a preset-backed snapshot. Snapshot restore deliberately
+        // excludes trackMode, stemRole and bypass (bypass is global to the instance).
         presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
     }
-
-    if (savedPreset <= 0)
-        setPresetPlaceholder();
 
     rebuildAttachments();
     updateTabVisibility();
