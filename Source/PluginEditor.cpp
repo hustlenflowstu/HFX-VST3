@@ -1130,7 +1130,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
         };
 
-        // Legacy preset offset arrays removed; the Pro character profiles above are authoritative.\n\n        if (proBeat)
+        // Legacy preset offset arrays removed; the Pro character profiles above are authoritative.
+
+        if (proBeat)
         {
             // Beat role IDs: 1 Kick, 2 Snare, 3 Perc, 4 Closed Hat, 5 Open Hat,
             // 6 EFX, 7 808/Bass, 8 Main Melody, 9 Melody Layer 2, 10 Melody Layer 3.

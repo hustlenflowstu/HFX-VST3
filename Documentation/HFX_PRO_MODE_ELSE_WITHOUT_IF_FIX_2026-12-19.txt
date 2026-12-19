@@ -1,0 +1,28 @@
+HFX PRO MODE BUILD FIX — ELSE WITHOUT MATCHING IF
+Date: 2026-12-19
+
+Build log reviewed:
+User screenshot showing PluginEditor.cpp(1557,9): error C2181.
+
+Root cause:
+The previous duplicate-array cleanup inserted the characters "\\n\\n"
+literally at the end of a C++ // comment instead of inserting real line breaks.
+This caused the following `if (proBeat)` statement to remain inside the
+single-line comment. The corresponding `else` for the Vocal Pro branch then
+had no matching `if`, producing MSVC C2181.
+
+Fix:
+Replaced the literal escaped newline sequence with actual source newlines.
+The `if (proBeat) { ... } else { ... }` structure is now restored.
+
+Other log messages:
+- C4996 Font::Font warnings are deprecation warnings, not this build-stopping error.
+- C4458 `names` and C4456 `ratio` are shadowing warnings.
+- C4189 `beatMode` is an unused-variable warning.
+They are not the reported fatal error and are not changed in this focused fix.
+
+Validation:
+- Confirmed `if (proBeat)` is on its own source line and not part of a comment.
+- Confirmed the following `else` remains paired with that `if`.
+- ZIP integrity check passed.
+- A fresh GitHub Actions build is still required.
