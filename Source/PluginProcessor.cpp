@@ -1253,31 +1253,38 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
     if (!restored.isValid())
         return false;
 
-    // Restore parameter values in-place. Replacing the complete APVTS ValueTree
-    // while an editor is open can invalidate host/UI attachment relationships.
-    // Keep the live tree and all SliderAttachments stable; update only parameter
-    // objects belonging to this role snapshot.
-    auto restoreParameterNodes = [this](auto&& self, const juce::ValueTree& node) -> void
+    // Restore parameter values in-place. Replacing the APVTS root while an editor
+    // is open can invalidate attachments/listeners and leave Pro EQ controls
+    // visually movable but no longer connected to the active DSP parameters.
+    // Keep the existing APVTS ValueTree and parameter objects alive.
+    for (int childIndex = 0; childIndex < restored.getNumChildren(); ++childIndex)
     {
-        if (node.hasProperty("id") && node.hasProperty("value"))
+        const auto parameterState = restored.getChild(childIndex);
+        if (!parameterState.hasProperty("id") || !parameterState.hasProperty("value"))
+            continue;
+
+        const auto parameterId = parameterState.getProperty("id").toString();
+        if (parameterId.isEmpty() || parameterId == "trackMode" || parameterId == "stemRole")
+            continue; // The currently selected mode/role must remain active.
+
+        if (auto* parameter = apvts.getParameter(parameterId))
         {
-            const auto parameterId = node.getProperty("id").toString();
-            // Mode and role are selected by the UI and must not be rolled back
-            // by a saved role's parameter snapshot.
-            if (parameterId != "trackMode" && parameterId != "stemRole")
-            {
-                if (auto* parameter = apvts.getParameter(parameterId))
-                {
-                    const float plainValue = (float)node.getProperty("value");
-                    if (std::isfinite(plainValue))
-                        parameter->setValueNotifyingHost(parameter->convertTo0to1(plainValue));
-                }
-            }
+            const auto normalizedValue = (float)parameterState.getProperty("value");
+            parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalizedValue));
         }
-        for (int child = 0; child < node.getNumChildren(); ++child)
-            self(self, node.getChild(child));
-    };
-    restoreParameterNodes(restoreParameterNodes, restored);
+    }
+
+    // Snapshot metadata is stored on the existing root, not on the restored copy.
+    for (int i = 0; i < 24; ++i)
+    {
+        const auto snapshotKey = "hfxRoleSnapshot" + juce::String(i);
+        const auto presetKey = "hfxRolePreset" + juce::String(i);
+        const auto snapshotValue = restored.getProperty(snapshotKey);
+        const auto presetValue = restored.getProperty(presetKey);
+        if (!snapshotValue.isVoid()) apvts.state.setProperty(snapshotKey, snapshotValue, nullptr);
+        if (!presetValue.isVoid()) apvts.state.setProperty(presetKey, presetValue, nullptr);
+    }
+
     return true;
 }
 

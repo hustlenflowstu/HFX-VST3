@@ -1,0 +1,35 @@
+HFX PRO MODE — STEM AUDIT REFINEMENT
+Date: 2026-12-19
+
+Scope
+-----
+Pro Mode only. Normal Mode preset logic and DSP values were not intentionally changed.
+The user's Pro-only full mix and 12 stem exports were reviewed, including a separate
+808 export without sidechain. The earlier sidechained 808 export is not used as the
+standalone HFX 808 reference.
+
+Changes
+-------
+1. Role snapshot restore now updates existing APVTS parameter objects in-place
+   rather than replacing the APVTS root ValueTree. This protects editor attachments
+   when switching between HFX instances/tracks and returning to an earlier instance.
+   trackMode and stemRole are intentionally not restored from the snapshot.
+2. Beat Pro saturation anchors were refined moderately: Kick drive/wet reduced to
+   avoid unnecessary low-end distortion; Snare drive/wet increased slightly for
+   controlled body; 808 drive/wet increased moderately to encourage audible harmonics
+   while preserving the sub fundamental.
+3. Main Vocal Pro saturation was increased slightly; Vocal Layer 2 remains unchanged
+   so it can continue to sit behind the lead.
+4. Normal Mode was not intentionally modified. Existing Pro guide EQ anchors and
+   user-confirmed fixed guide corrections were retained.
+
+Validation status
+-----------------
+- ZIP integrity and source-level assertions should be checked after packaging.
+- This environment does not contain a configured JUCE 8.0.6 / Visual Studio 2022
+  build toolchain; no compiled VST3 or DAW audition is claimed.
+- Must test: switching between two plugin instances, Pro EQ edit/recall on all Pro
+  EQ tabs, all ten presets for all Pro roles, automation, sidechain optionality,
+  and output level/true-peak behaviour.
+
+These changes are a test candidate, not a verified release build.
