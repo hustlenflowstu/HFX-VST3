@@ -1,0 +1,55 @@
+HFX PRESET DROPDOWN TITLE / PLACEHOLDER FIX — 2026-12-20
+
+Problem
+The preset ComboBox was populated with preset items, but its title was written using
+setText(). In a non-editable JUCE ComboBox, setText() is not the reliable API for the
+text shown when no item is selected. The title therefore appeared blank after mode
+and role changes or editor reconstruction.
+
+Fix
+Use ComboBox::setTextWhenNothingSelected() for the role-specific title. The preset
+list remains populated and no preset is selected automatically.
+
+Expected titles
+NORMAL VOCAL:
+- MAIN VOCAL PRESETS
+- VOCAL LAYER 2 PRESETS
+
+NORMAL BEAT:
+- KICK PRESETS
+- SNARE PRESETS
+- PERCUSSION PRESETS
+- CLOSED HAT PRESETS
+- OPEN HAT PRESETS
+- EFX PRESETS
+- 808 / BASS PRESETS
+- MAIN MELODY PRESETS
+- MELODY LAYER 2 PRESETS
+- MELODY LAYER 3 PRESETS
+
+VOCAL PRO:
+- MAIN VOCAL PRO PRESETS
+- VOCAL LAYER 2 PRO PRESETS
+
+BEAT PRO:
+- KICK PRO PRESETS
+- SNARE PRO PRESETS
+- PERCUSSION PRO PRESETS
+- CLOSED HAT PRO PRESETS
+- OPEN HAT PRO PRESETS
+- EFX PRO PRESETS
+- 808 / BASS PRO PRESETS
+- MAIN MELODY PRO PRESETS
+- MELODY LAYER 2 PRO PRESETS
+- MELODY LAYER 3 PRO PRESETS
+
+The title is a placeholder only. Selecting a preset replaces it with the selected
+preset name. Switching mode/role resets the selected item to none and displays the
+correct placeholder again. No DSP parameter, preset value, parameter ID, or UI layout
+was intentionally changed.
+
+Validation
+- Source inspection confirms all four mode branches set a placeholder title.
+- restoreCurrentRoleState also sets the correct Normal/Pro title.
+- ZIP integrity checked.
+- Not compiled with JUCE or verified in Ableton; test candidate only.

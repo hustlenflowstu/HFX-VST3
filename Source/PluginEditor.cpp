@@ -651,7 +651,11 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     // A role's preset must be explicitly selected to apply its parameter bank.
     presetBox.setSelectedId(0, juce::dontSendNotification);
     if (stemRole.getSelectedId() > 0)
-        presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
+    {
+        const int mode = trackMode.getSelectedId();
+        const bool pro = mode == 3 || mode == 4;
+        presetBox.setTextWhenNothingSelected(stemRole.getText() + (pro ? " PRO PRESETS" : " PRESETS"));
+    }
 }
 
 void HFXAudioProcessorEditor::refreshRoleChoices()
@@ -725,7 +729,8 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         const int first = category * 10;
         for (int i = 0; i < 10; ++i)
             presetBox.addItem(choices[first + i], first + i + 1);
-        presetBox.setText(stemRole.getText() + (pro ? " PRO PRESETS" : " PRESETS"), juce::dontSendNotification);
+        const juce::String presetTitle = stemRole.getText() + (pro ? " PRO PRESETS" : " PRESETS");
+        presetBox.setTextWhenNothingSelected(presetTitle);
     }
     else if (pro)
     {
@@ -734,13 +739,13 @@ void HFXAudioProcessorEditor::refreshPresetChoices()
         const int first = juce::jlimit(0, 1, stemRole.getSelectedId() - 1) * 10;
         for (int i = 0; i < 10; ++i)
             presetBox.addItem(choices[first + i], first + i + 1);
-        presetBox.setText(stemRole.getText() + " PRO PRESETS", juce::dontSendNotification);
+        presetBox.setTextWhenNothingSelected(stemRole.getText() + " PRO PRESETS");
     }
     else
     {
         for (int i = 0; i < choices.size(); ++i)
             presetBox.addItem(choices[i], i + 1);
-        presetBox.setText("VOCAL MIX PRESETS", juce::dontSendNotification);
+        presetBox.setTextWhenNothingSelected(stemRole.getText() + " PRESETS");
     }
 
     presetBox.onChange = [this]
