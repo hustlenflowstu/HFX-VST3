@@ -1,0 +1,44 @@
+HFX PRO MODE — EQ STABILITY + BASS/SNARE PUNCH
+Date: 2026-12-19
+Base: HFX-VST3-main(20261219-121530).zip
+
+EQ stability work
+-----------------
+- Hardened Pro EQ coefficient generation against NaN/Inf and invalid host
+  values; invalid coefficient sets leave the last valid filter coefficients
+  intact instead of contaminating the audio signal.
+- Clamped Pro frequency, Q, gain and dynamic parameters to their supported
+  ranges before coefficient generation.
+- Added null-pointer guards for Pro EQ parameter references.
+- Kept Type 4 mapped to a gain-controllable bell in the Pro DSP and graph.
+- Kept graph response calculations aligned with the actual Pro DSP settings.
+- Pro EQ parameter attachments are still routed by the active module and
+  selected band; all six EQ module parameter banks remain independent.
+- HP/LP filters are frequency/slope filters; their Gain control is inherently
+  not a cut/boost control. Use Frequency to move the cutoff. Bell/shelf bands
+  provide gain cut/boost.
+
+Bass / Snare punch
+------------------
+- Snare: slower compressor attack to preserve the initial crack, moderate
+  4.5:1 ratio, faster recovery, small transient enhancement, controlled body
+  and harshness shaping.
+- 808/Bass: slower attack to preserve the front edge, moderate 3.2:1 ratio,
+  controlled release, restrained transient enhancement, fundamental support
+  and low-mid cleanup.
+- Kick profile remains separate; sub-bass transient enhancement is not
+  over-applied to the 808/Bass role.
+
+All Pro tabs
+------------
+The six EQ modules (Tone Shape, Static Clean, Spike Clean, Tonal Control,
+Vocal Dynamic and Resonance) retain separate parameter banks. Pro mode
+processing still uses the correct module routing for Vocal Pro and Beat Pro.
+The source includes safety guards for every Pro EQ band in coefficient setup.
+
+Validation
+----------
+- Source patch applied to the latest uploaded ZIP.
+- ZIP CRC/integrity and source assertions checked.
+- Full Windows/MSVC JUCE build and DAW playback tests are still required.
+- Audio punch and clarity are mix-dependent; audition with matched loudness.

@@ -1211,10 +1211,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // Beat role IDs: 1 Kick, 2 Snare, 3 Perc, 4 Closed Hat, 5 Open Hat,
             // 6 EFX, 7 808/Bass, 8 Main Melody, 9 Melody Layer 2, 10 Melody Layer 3.
             const int beatRole = juce::jlimit(0, 9, role - 1);
-            float compThreshold[10] { -10.0f, -6.0f, -10.0f, -10.1f, -10.5f, -10.8f, -10.0f, -10.1f, -10.6f, -10.0f };
-            float compRatio[10]     { 4.0f, 4.0f, 3.0f, 2.5f, 3.0f, 3.5f, 4.0f, 2.5f, 3.0f, 3.5f };
-            float compAttack[10]    { 30.0f, 15.0f, 10.0f, 5.0f, 8.0f, 15.0f, 20.0f, 20.0f, 15.0f, 10.0f };
-            float compRelease[10]   { 80.0f, 100.0f, 70.0f, 50.0f, 120.0f, 150.0f, 100.0f, 120.0f, 110.0f, 100.0f };
+            float compThreshold[10] { -10.0f, -8.5f, -10.0f, -10.1f, -10.5f, -10.8f, -9.5f, -10.1f, -10.6f, -10.0f };
+            float compRatio[10]     { 4.0f, 4.5f, 3.0f, 2.5f, 3.0f, 3.5f, 3.2f, 2.5f, 3.0f, 3.5f };
+            float compAttack[10]    { 30.0f, 22.0f, 10.0f, 5.0f, 8.0f, 15.0f, 28.0f, 20.0f, 15.0f, 10.0f };
+            float compRelease[10]   { 80.0f, 90.0f, 70.0f, 50.0f, 120.0f, 150.0f, 115.0f, 120.0f, 110.0f, 100.0f };
             float satDrive[10]     { 10.0f, 5.0f, 6.0f, 4.0f, 5.0f, 3.0f, 5.0f, 5.5f, 4.5f, 5.0f };
             float satTone[10]      { 0.0f, 0.20f, 0.10f, 0.0f, 0.25f, 0.0f, 0.40f, 0.10f, 0.35f, 0.40f };
             float satMix[10]       { 0.50f, 0.40f, 0.50f, 0.35f, 0.30f, 0.35f, 0.40f, 0.50f, 0.20f, 0.30f };
@@ -1595,6 +1595,31 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 set("proEq1Band2Q", 1.10f);
                 set("transient", juce::jlimit(0.0f, 1.0f, 0.24f + slot * 0.02f));
             }
+            else if (beatRole == 1) // Snare: body plus crack, avoid harsh upper-mid buildup.
+            {
+                set("proEq0Band1Freq", 190.0f);
+                set("proEq0Band1Gain", 1.0f + slotTone * 0.35f);
+                set("proEq0Band2Freq", 220.0f);
+                set("proEq0Band2Gain", 1.0f + characterBody[slot] * 0.12f);
+                set("proEq1Band2Freq", 700.0f);
+                set("proEq1Band2Gain", -1.0f - std::abs(characterFocus[slot]) * 0.08f);
+                set("proEq1Band2Q", 1.10f);
+                set("proEq5Band3Freq", 5200.0f);
+                set("proEq5Band3Gain", -0.8f - std::abs(characterPresence[slot]) * 0.08f);
+                set("proEq5Band3Q", 1.35f);
+            }
+            else if (beatRole == 6) // 808/Bass: solid fundamental and audible harmonics without masking kick.
+            {
+                set("proEq0Band1Freq", 55.0f);
+                set("proEq0Band1Gain", 0.8f + slotTone * 0.20f);
+                set("proEq0Band2Freq", 110.0f);
+                set("proEq0Band2Gain", 0.4f + characterBody[slot] * 0.08f);
+                set("proEq0Band3Freq", 260.0f);
+                set("proEq0Band3Gain", -1.2f - std::abs(characterFocus[slot]) * 0.08f);
+                set("proEq1Band2Freq", 220.0f);
+                set("proEq1Band2Gain", -1.0f - std::abs(characterFocus[slot]) * 0.06f);
+                set("proEq1Band2Q", 1.05f);
+            }
             else if (beatRole == 7) // Main Melody: open a center vocal pocket, retain definition.
             {
                 set("proEq0Band1Freq", 280.0f);
@@ -1680,6 +1705,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[beatRole] + ratioOffset[slot]));
             set("attack", juce::jlimit(1.0f, 60.0f, compAttack[beatRole] * attackScale[slot]));
             set("release", juce::jlimit(20.0f, 250.0f, compRelease[beatRole] * releaseScale[slot]));
+            // Transient enhancement is deliberately strongest on snare and
+            // restrained on sub-bass to avoid clicks and exaggerated low end.
+            if (beatRole == 1) set("transient", juce::jlimit(0.0f, 1.0f, 0.22f + slot * 0.012f));
+            else if (beatRole == 6) set("transient", juce::jlimit(0.0f, 1.0f, 0.08f + slot * 0.006f));
+            else if (beatRole == 0) set("transient", juce::jlimit(0.0f, 1.0f, 0.26f + slot * 0.012f));
             set("drive", juce::jlimit(0.0f, 24.0f, satDrive[beatRole] + driveOffset[slot]));
             set("tone", juce::jlimit(-1.0f, 1.0f, satTone[beatRole] + toneGainOffset[slot] * 0.05f));
             set("satMix", juce::jlimit(0.0f, 1.0f, satMix[beatRole] + mixOffset[slot]));

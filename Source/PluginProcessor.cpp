@@ -38,9 +38,11 @@ void HFXAudioProcessor::Biquad::setBandPass(double sr, float freq, float q) noex
 
 void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float gainDb, int type) noexcept
 {
-    const float fs = (float)juce::jmax(1000.0, sr);
+    const float fs = (float)juce::jmax(1000.0, std::isfinite(sr) ? sr : 44100.0);
+    if (!std::isfinite(freq) || !std::isfinite(q) || !std::isfinite(gainDb))
+        return; // Keep the last valid coefficients instead of poisoning the audio path.
     const float f = juce::jlimit(10.0f, fs * 0.45f, freq);
-    const float Q = juce::jmax(0.1f, q);
+    const float Q = juce::jlimit(0.2f, 8.0f, q);
     const float w = 2.0f * juce::MathConstants<float>::pi * f / fs;
     const float cs = std::cos(w), sn = std::sin(w);
     const float alpha = sn / (2.0f * Q);
@@ -85,8 +87,13 @@ void HFXAudioProcessor::Biquad::setFilter(double sr, float freq, float q, float 
             na0=1.0f+alpha/A; na1=-2.0f*cs; na2=1.0f-alpha/A;
             break;
     }
-    if (std::abs(na0) < 1.0e-9f) return;
-    b0=nb0/na0; b1=nb1/na0; b2=nb2/na0; a1=na1/na0; a2=na2/na0;
+    if (!std::isfinite(na0) || std::abs(na0) < 1.0e-9f) return;
+    const float nextB0 = nb0 / na0, nextB1 = nb1 / na0, nextB2 = nb2 / na0;
+    const float nextA1 = na1 / na0, nextA2 = na2 / na0;
+    if (!std::isfinite(nextB0) || !std::isfinite(nextB1) || !std::isfinite(nextB2)
+        || !std::isfinite(nextA1) || !std::isfinite(nextA2))
+        return;
+    b0 = nextB0; b1 = nextB1; b2 = nextB2; a1 = nextA1; a2 = nextA2;
 }
 
 float HFXAudioProcessor::Biquad::process(float x) noexcept
@@ -362,10 +369,21 @@ void HFXAudioProcessor::updateParameters()
             for (int band = 0; band < 5; ++band)
             {
                 const auto m = (size_t)module, c = (size_t)ch, b = (size_t)band;
-                const float freq = pProEqFreq[m][b]->load(std::memory_order_relaxed);
-                const float q = pProEqQ[m][b]->load(std::memory_order_relaxed);
-                const float baseGain = pProEqGain[m][b]->load(std::memory_order_relaxed);
-                const float dynamicDb = pProEqDynamic[m][b]->load(std::memory_order_relaxed)
+                if (pProEqFreq[m][b] == nullptr || pProEqQ[m][b] == nullptr
+                    || pProEqGain[m][b] == nullptr || pProEqDynamic[m][b] == nullptr
+                    || pProEqType[m][b] == nullptr)
+                    continue;
+                const float rawFreq = pProEqFreq[m][b]->load(std::memory_order_relaxed);
+                const float rawQ = pProEqQ[m][b]->load(std::memory_order_relaxed);
+                const float rawGain = pProEqGain[m][b]->load(std::memory_order_relaxed);
+                const float rawDynamic = pProEqDynamic[m][b]->load(std::memory_order_relaxed);
+                const float freq = juce::jlimit(20.0f, (float)sampleRateHz * 0.45f,
+                    std::isfinite(rawFreq) ? rawFreq : 1000.0f);
+                const float q = juce::jlimit(0.2f, 8.0f, std::isfinite(rawQ) ? rawQ : 0.707f);
+                const float baseGain = juce::jlimit(-18.0f, 18.0f,
+                    std::isfinite(rawGain) ? rawGain : 0.0f);
+                const float dynamicDb = juce::jlimit(0.0f, 12.0f,
+                    std::isfinite(rawDynamic) ? rawDynamic : 0.0f)
                     * eqDynamicDetector.load(std::memory_order_relaxed);
                 const int storedType = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
                 // A conventional notch has no gain control. In Pro EQ, map the
@@ -1043,17 +1061,27 @@ float HFXAudioProcessor::proEqResponseDbAt(int module, float frequencyHz) const 
     for (int band = 0; band < 5; ++band)
     {
         const auto m = (size_t)module, b = (size_t)band;
-        const float bandGain = pProEqGain[m][b]->load(std::memory_order_relaxed)
-            - pProEqDynamic[m][b]->load(std::memory_order_relaxed)
-                * eqDynamicDetector.load(std::memory_order_relaxed);
+        if (pProEqGain[m][b] == nullptr || pProEqDynamic[m][b] == nullptr
+            || pProEqType[m][b] == nullptr || pProEqFreq[m][b] == nullptr
+            || pProEqQ[m][b] == nullptr)
+            continue;
+        const float rawGain = pProEqGain[m][b]->load(std::memory_order_relaxed);
+        const float rawDynamic = pProEqDynamic[m][b]->load(std::memory_order_relaxed);
+        const float bandGain = juce::jlimit(-18.0f, 18.0f,
+            (std::isfinite(rawGain) ? rawGain : 0.0f)
+            - (std::isfinite(rawDynamic) ? rawDynamic : 0.0f)
+                * eqDynamicDetector.load(std::memory_order_relaxed));
         const int storedType = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
         const int type = (storedType == 4) ? 3 : storedType;
         const int stageCount = (type == 0 || type == 7) ? 4 : 1;
         for (int stage = 0; stage < stageCount; ++stage)
         {
             Biquad filter;
-            filter.setFilter(sampleRateHz, pProEqFreq[m][b]->load(std::memory_order_relaxed),
-                pProEqQ[m][b]->load(std::memory_order_relaxed), bandGain, type);
+            const float safeFreq = juce::jlimit(20.0f, (float)sampleRateHz * 0.45f,
+                pProEqFreq[m][b]->load(std::memory_order_relaxed));
+            const float safeQ = juce::jlimit(0.2f, 8.0f,
+                pProEqQ[m][b]->load(std::memory_order_relaxed));
+            filter.setFilter(sampleRateHz, safeFreq, safeQ, bandGain, type);
             totalGain *= filter.magnitudeAt(sampleRateHz, frequencyHz);
         }
     }
