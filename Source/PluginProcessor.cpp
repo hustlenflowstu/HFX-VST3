@@ -1319,8 +1319,41 @@ void HFXAudioProcessor::getStateInformation(juce::MemoryBlock& dest)
 void HFXAudioProcessor::setStateInformation(const void* data, int size)
 {
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, size));
-    if (xml != nullptr && xml->hasTagName(apvts.state.getType()))
-        apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
+        return;
+
+    const auto restored = juce::ValueTree::fromXml(*xml);
+    if (!restored.isValid() || restored.getType() != apvts.state.getType())
+        return;
+
+    // Restore parameter values through the existing APVTS parameter objects.
+    // Replacing the APVTS root here can detach editor attachments/listeners in
+    // some host restore/reopen sequences. Keeping the live tree and parameter
+    // instances intact prevents stale controls and DSP state after reopening.
+    for (int childIndex = 0; childIndex < restored.getNumChildren(); ++childIndex)
+    {
+        const auto parameterState = restored.getChild(childIndex);
+        if (!parameterState.hasProperty("id") || !parameterState.hasProperty("value"))
+            continue;
+
+        const auto parameterId = parameterState.getProperty("id").toString();
+        if (parameterId.isEmpty())
+            continue;
+
+        if (auto* parameter = apvts.getParameter(parameterId))
+        {
+            const float normalizedValue = (float)parameterState.getProperty("value");
+            parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalizedValue));
+        }
+    }
+
+    // Preserve per-role preset snapshots and UI selections without replacing
+    // the APVTS root ValueTree.
+    for (int propertyIndex = 0; propertyIndex < restored.getNumProperties(); ++propertyIndex)
+    {
+        const auto propertyName = restored.getPropertyName(propertyIndex);
+        apvts.state.setProperty(propertyName, restored.getProperty(propertyName), nullptr);
+    }
 }
 
 

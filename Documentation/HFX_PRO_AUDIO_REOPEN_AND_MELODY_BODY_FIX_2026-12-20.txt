@@ -1,0 +1,51 @@
+HFX PRO MODE AUDIO REOPEN + MELODY BODY / VOCAL SPACE FIX
+Date: 2026-12-20
+
+User-reported issues:
+1. Audio sometimes stops after changing mode or closing/reopening HFX.
+2. Beat Pro melody presets sound harsh, mask the vocal, and lack body.
+
+Changes:
+A. State restore / audio continuity
+- Replaced APVTS root replacement in setStateInformation() with in-place parameter
+  restoration through the existing AudioProcessorParameter objects.
+- This keeps the live APVTS ValueTree and parameter objects stable across host
+  project restore and plugin close/reopen cycles.
+- Restores all parameter values and root metadata (including role snapshots and
+  saved UI role selections) without replacing the APVTS root.
+- Invalid XML or mismatched state is ignored safely.
+- This is a source-level mitigation for state/attachment instability; host audio
+  continuity still requires validation in Ableton and other supported DAWs.
+
+B. Beat Pro melody voicing
+- Lowered the melody-role high-pass anchors to 90 Hz (Main Melody),
+  130 Hz (Melody Layer 2), and 170 Hz (Melody Layer 3). Previous anchors at
+  263 / 637 / 1236 Hz were removing too much musical body.
+- Removed positive upper-mid/high-frequency boosts from melody Static Clean
+  anchors so Static Clean remains subtractive.
+- Main Melody, Layer 2 and Layer 3 now use restrained body shaping and a
+  controlled reduction in the vocal-presence region.
+- Reduced overly deep/narrow resonance cuts to moderate attenuation so the
+  melody remains natural rather than hollow or phasey.
+- Layer roles remain distinct: Main Melody retains more body, Layer 2 sits
+  further behind the vocal, and Layer 3 remains a softer support layer.
+
+Preserved:
+- Normal Mode preset definitions and DSP paths.
+- Existing UI layout and parameter IDs.
+- Existing Pro role/preset structure and ten preset names per role.
+
+Validation:
+- ZIP integrity and source-level assertions performed.
+- Not compiled with JUCE and not auditioned in Ableton in this environment.
+- Treat as a test candidate, not a release build.
+
+Required DAW tests:
+1. Load a project, play audio, save, close the project/DAW, reopen, and confirm
+   audio passes through HFX immediately.
+2. Repeat after changing Vocal / Beat / Vocal Pro / Beat Pro modes.
+3. Open two HFX instances, change modes and presets independently, then reopen
+   the project and verify both instances.
+4. Test all ten presets for Main Melody, Melody Layer 2 and Melody Layer 3.
+5. Confirm melodies retain body and leave the lead vocal intelligible without
+   requiring extra mastering EQ.
