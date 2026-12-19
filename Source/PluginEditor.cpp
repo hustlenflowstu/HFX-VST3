@@ -1098,10 +1098,38 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
         };
 
-        // Ten repeatable preset characters, in dropdown order: Forward/Punch, Clean,
-        // Dense, Natural, Bright, Smooth, Tight, Warm, Aggressive, Balanced.
-        // They alter guide anchors in small amounts rather than replacing the
-        // role's intended mix direction.
+        // Ten deliberately distinct Pro voicings, in dropdown order:
+        // Forward/Punch, Clean, Dense, Natural, Bright, Smooth, Tight, Warm,
+        // Aggressive, Balanced. These are audible but bounded offsets around
+        // each role's guide anchors, not ten copies with tiny random changes.
+        const float freqScale[10] { 1.00f, 0.98f, 1.02f, 1.00f, 1.04f, 0.97f, 0.96f, 1.01f, 1.05f, 1.00f };
+        const float toneGainOffset[10] { 0.0f, -0.7f, 0.8f, -0.2f, 1.1f, -0.9f, -0.4f, 0.9f, 1.5f, 0.0f };
+        const float cleanDepth[10] { 0.0f, 0.7f, -0.4f, 0.2f, -0.2f, 0.9f, 1.0f, -0.3f, 0.5f, 0.0f };
+        const float qScale[10] { 1.00f, 1.03f, 0.97f, 1.00f, 0.95f, 1.05f, 1.08f, 0.96f, 1.02f, 1.00f };
+        const float thresholdShift[10] { -1.0f, 1.5f, -2.5f, 2.0f, -0.5f, 1.0f, -1.5f, 0.5f, -3.0f, 0.0f };
+        const float ratioOffset[10] { 0.8f, -0.8f, 1.4f, -1.0f, 0.2f, -0.5f, 0.9f, -0.6f, 1.8f, 0.0f };
+        const float attackScale[10] { 0.72f, 1.35f, 0.62f, 1.75f, 0.82f, 1.45f, 0.58f, 1.25f, 0.52f, 1.0f };
+        const float releaseScale[10] { 0.78f, 1.35f, 0.68f, 1.55f, 0.82f, 1.30f, 0.72f, 1.40f, 0.62f, 1.0f };
+        const float driveOffset[10] { 1.2f, -0.8f, 2.0f, -1.0f, 0.8f, -1.4f, 0.2f, 1.0f, 2.8f, 0.0f };
+        const float mixOffset[10] { 0.08f, -0.08f, 0.12f, -0.10f, 0.06f, -0.12f, 0.02f, 0.08f, 0.15f, 0.0f };
+        // Character-specific EQ contours: low body, mid focus, upper presence.
+        const float characterBody[10]     { 0.8f, -0.6f, 1.4f, 0.2f, -0.4f, 0.3f, -1.0f, 1.6f, 0.5f, 0.0f };
+        const float characterFocus[10]    { 1.1f, 0.4f, -0.5f, -0.2f, 0.7f, -0.8f, 0.5f, -0.5f, 1.6f, 0.0f };
+        const float characterPresence[10] { 0.5f, 0.2f, -0.4f, 0.0f, 1.5f, -1.1f, 0.2f, -0.6f, 1.3f, 0.0f };
+        auto applyProCharacterTone = [&](const BandAnchor bands[5], int presetSlot)
+        {
+            const float offsets[3] { characterBody[presetSlot], characterFocus[presetSlot], characterPresence[presetSlot] };
+            for (int band = 1; band <= 3; ++band)
+            {
+                if (bands[band].type == 3 || bands[band].type == 4)
+                {
+                    const auto id = "proEq0Band" + juce::String(band) + "Gain";
+                    const float current = bands[band].gain;
+                    set(id, juce::jlimit(-18.0f, 18.0f, current + offsets[band - 1]));
+                }
+            }
+        };
+
         const float freqScale[10] { 1.00f, 0.97f, 1.03f, 0.95f, 1.05f, 0.99f, 0.96f, 1.02f, 1.06f, 1.01f };
         const float toneGainOffset[10] { 0.0f, -0.5f, 0.35f, -0.7f, 0.65f, -0.25f, -0.4f, 0.2f, 0.85f, 0.15f };
         const float cleanDepth[10] { 0.0f, 0.35f, -0.15f, 0.55f, -0.25f, 0.2f, 0.45f, -0.1f, 0.65f, 0.10f };
@@ -1481,6 +1509,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(0, tone, moduleFreq, toneGainOffset[slot], qScale[slot], false);
             writeModule(1, clean, moduleFreq, cleanDepth[slot], qScale[slot], true);
             writeModule(5, resonance, moduleFreq, cleanDepth[slot] * 0.35f, qScale[slot], false);
+            applyProCharacterTone(tone, slot);
 
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Beat Pro voicings (no variation offsets).
@@ -1680,6 +1709,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(2, spike, freqScale[slot], 0.0f, qScale[slot], true);
             writeModule(3, tonal, freqScale[slot], toneGainOffset[slot] * 0.5f, qScale[slot], false);
             writeModule(4, vocalDyn, freqScale[slot], 0.0f, qScale[slot], true);
+            applyProCharacterTone(tone, slot);
 
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Vocal Pro voicings (no variation offsets).

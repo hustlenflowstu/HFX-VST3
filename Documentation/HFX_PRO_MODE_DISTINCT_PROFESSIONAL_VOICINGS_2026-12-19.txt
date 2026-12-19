@@ -1,0 +1,58 @@
+HFX PRO MODE — DISTINCT PROFESSIONAL VOICINGS
+Date: 2026-12-19
+
+Latest source reviewed:
+HFX-VST3-main(20261219-094640).zip
+
+Problem identified
+------------------
+The previous Pro preset set used small global offsets. The ten named options
+could sound too similar because many differences were only subtle changes to
+threshold, attack/release, drive, or tiny frequency/Q scaling. Some preset
+names therefore did not have a clear sonic identity.
+
+Changes in this update
+----------------------
+1. Ten explicit character contours are added for all Pro roles:
+   - Forward/Punch: stronger transient/forward contour.
+   - Clean: reduced body buildup and restrained presence.
+   - Dense: fuller body and firmer dynamics.
+   - Natural: restrained, low-colour processing.
+   - Bright: increased upper presence.
+   - Smooth: reduced upper-mid/upper presence.
+   - Tight: leaner body and faster dynamics.
+   - Warm: increased body with softened presence.
+   - Aggressive: stronger focus/presence and more saturation.
+   - Balanced: neutral reference voicing.
+
+2. Character contours are applied to Tone Shape bell bands 2–4 only.
+   High-pass/low-pass/shelf edges are not moved by these contours.
+   Guide-specific fixed corrections are applied after the contours, so
+   user-specified fixed values remain authoritative.
+
+3. Dynamics and saturation variations are widened so the preset names have
+   more meaningful contrast:
+   - Per-slot threshold and ratio offsets.
+   - Per-slot attack/release timing profiles.
+   - Per-slot drive and wet-mix offsets.
+   Values remain clamped to the existing parameter ranges.
+
+4. Existing role-specific guide anchors and user-requested fixed corrections
+   remain in place. Vocal Dynamic stays guide-locked; targeted EQ corrections
+   are re-applied after character shaping.
+
+5. Normal Mode source path is not modified.
+
+Important limitation
+--------------------
+This is a preset-design/source update, not proof that each preset is objectively
+better on every recording. EQ and dynamics are source-dependent. Build and
+listen with representative stems. Some differences may be subtle on sources
+that do not contain energy in the affected bands or do not cross the compressor
+threshold.
+
+Validation
+----------
+- Source-level update applied.
+- ZIP CRC/integrity checked.
+- Full JUCE compile and runtime audio audition remain required.
