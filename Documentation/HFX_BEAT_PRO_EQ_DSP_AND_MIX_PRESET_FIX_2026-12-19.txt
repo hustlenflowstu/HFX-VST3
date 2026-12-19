@@ -1,0 +1,56 @@
+HFX BEAT PRO EQ DSP + MIX PRESET FIX
+Date: 2026-12-19
+Base: HFX-VST3-main(20261219-114039).zip
+
+Root causes addressed
+---------------------
+1. Pro EQ type 4 was a conventional fixed notch. Its Gain parameter is not part
+   of a standard notch transfer function, so moving the GAIN knob could appear
+   to do nothing. Beat Pro now maps stored type 4 to an adjustable bell (type 3)
+   in both DSP coefficient generation and response-graph calculation. This
+   keeps the graph consistent with audible processing and makes gain cuts and
+   boosts effective.
+2. The previous preset voicing logic only applied character offsets when the
+   guide band already had non-zero gain/dynamic values. Flat guide bands stayed
+   identical across presets. Module-aware voicing now applies bounded character
+   contours to flat bell bands too, while keeping HP/LP edges stable and
+   preserving fixed user corrections.
+
+Beat Pro role-focused changes
+-----------------------------
+- Kick: controlled low-end weight, a 320 Hz boxiness cut, a 280 Hz cleanup cut,
+  and a preset-dependent transient setting for added punch.
+- Main Melody: vocal-pocket shaping around the upper mids, with definition
+  retained above the pocket.
+- Melody Layer 2: a slightly deeper vocal-pocket cut and controlled presence.
+- Melody Layer 3: deeper support-layer carve and softer upper-mid emphasis.
+- Tone Shape, Static Clean and Resonance each receive distinct preset-slot
+  variation across the affected roles.
+- Existing exact guide corrections are written after role voicing and remain
+  authoritative.
+
+Vocal Pro changes
+-----------------
+- EQ character is applied across Tone Shape, Static Clean, Spike Clean,
+  Tonal Control and Vocal Dynamic.
+- Main Vocal compressor: threshold -12 dB, ratio 3.5:1, attack 20 ms,
+  release 110 ms before named-preset offsets.
+- Vocal Layer 2 compressor: threshold -17 dB, ratio 3.2:1, attack 14 ms,
+  release 95 ms before named-preset offsets.
+- Main Vocal receives +0.5 dB utility gain into the existing -1 dB limiter
+  ceiling. Layer 2 remains at 0 dB utility gain.
+- Existing fixed Vocal Dynamic Band 5 High Shelf values remain applied after
+  voicing.
+
+Normal Mode
+-----------
+Normal Mode DSP and preset code were not modified. Type-4 mapping is applied
+only to Pro EQ coefficient generation and Pro response-graph calculation.
+
+Validation
+----------
+- Source-level patch applied to latest uploaded project.
+- ZIP integrity and targeted source assertions checked.
+- Full MSVC/JUCE compilation and listening tests in Ableton are still required.
+- EQ preset curves are starting points; verify on actual kick, melody and vocal
+  stems at matched output loudness before release.

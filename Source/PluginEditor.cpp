@@ -1158,39 +1158,41 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 float gain = anchor.gain;
                 float q = anchor.q;
                 float dynamicDb = anchor.dynamicDb;
+                const float character = proBandCharacter[band][presetSlot];
 
-                // Leave HP/LP boundaries stable. Bell/shelf centers can move
-                // slightly to make the preset character audible but controlled.
-                if (!filterEdge && active && band > 0)
+                // Keep HP/LP boundaries fixed. Bell bands can receive small
+                // musical voicing offsets even when the guide anchor is flat;
+                // otherwise most named presets would remain sonically identical.
+                if (!filterEdge && band > 0 && (active || bellOrShelf))
                     frequency *= 1.0f + (proFreqCharacter[presetSlot] - 1.0f) * moduleFreqScale[module];
 
-                if (active)
+                if (module == 0 || module == 3) // Tone Shape / Tonal Control: positive and negative tone shaping.
                 {
-                    const float character = proBandCharacter[band][presetSlot];
-                    if (module == 0 || module == 3) // Tone Shape / Tonal Control
+                    if (bellOrShelf && band > 0)
+                        gain += character * moduleGainScale[module];
+                }
+                else if (module == 1) // Static Clean: preserve cuts; only add a restrained cut on flat bell bands.
+                {
+                    if (anchor.gain < -0.001f)
+                        gain -= character * moduleGainScale[module];
+                    else if (std::abs(anchor.gain) <= 0.001f && band >= 1 && band <= 3)
+                        gain -= std::abs(character) * 0.22f;
+                }
+                else if (module == 2 || module == 5) // Spike Clean / Resonance: make narrow cuts effective and preset-specific.
+                {
+                    if (anchor.gain < -0.001f)
+                        gain -= character * moduleGainScale[module];
+                    else if (std::abs(anchor.gain) <= 0.001f && band >= 1 && band <= 3)
+                        gain -= (0.35f + std::abs(character) * 0.35f);
+                    q *= 1.0f + (proQCharacter[presetSlot] - 1.0f) * moduleQScale[module];
+                }
+                else if (module == 4) // Vocal Dynamic: vary active dynamic bands; preserve fixed Band 5 guide point.
+                {
+                    if (band < 4 && (active || bellOrShelf))
                     {
-                        if (bellOrShelf && band > 0)
-                            gain += character * moduleGainScale[module];
-                    }
-                    else if (module == 1) // Static Clean: alter only existing cuts, never invent boosts.
-                    {
-                        if (anchor.gain < 0.0f)
-                            gain -= character * moduleGainScale[module];
-                    }
-                    else if (module == 2 || module == 5) // Spike Clean / Resonance: notch depth and precision.
-                    {
-                        if (anchor.gain < 0.0f)
-                            gain -= character * moduleGainScale[module];
-                        q *= 1.0f + (proQCharacter[presetSlot] - 1.0f) * moduleQScale[module];
-                    }
-                    else if (module == 4) // Vocal Dynamic: shape active dynamic bands, not fixed Band 5.
-                    {
-                        if (band < 4)
-                        {
-                            gain += character * moduleGainScale[module] * 0.65f;
-                            if (std::abs(dynamicDb) > 0.001f)
-                                dynamicDb *= juce::jlimit(0.80f, 1.20f, 1.0f + character * 0.035f);
-                        }
+                        gain += character * moduleGainScale[module] * 0.65f;
+                        if (std::abs(dynamicDb) > 0.001f)
+                            dynamicDb *= juce::jlimit(0.80f, 1.20f, 1.0f + character * 0.035f);
                     }
                 }
 
@@ -1576,6 +1578,63 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             applyProEqCharacter(1, clean, slot);
             applyProEqCharacter(5, resonance, slot);
 
+            // Role-aware Beat Pro mix shaping. These are starting curves:
+            // kick = transient/body with low-mid cleanup; melodies = vocal
+            // pocket and reduced masking. Preset-slot offsets remain audible.
+            const float slotTone = characterFocus[slot] * 0.12f;
+            if (beatRole == 0) // Kick: punch, weight and less boxiness.
+            {
+                set("proEq0Band1Freq", 72.0f);
+                set("proEq0Band1Gain", 1.2f + slotTone);
+                set("proEq0Band2Freq", 105.0f);
+                set("proEq0Band2Gain", 0.5f + characterBody[slot] * 0.10f);
+                set("proEq0Band3Freq", 320.0f);
+                set("proEq0Band3Gain", -1.4f - std::abs(characterFocus[slot]) * 0.10f);
+                set("proEq1Band2Freq", 280.0f);
+                set("proEq1Band2Gain", -1.0f - std::abs(characterBody[slot]) * 0.10f);
+                set("proEq1Band2Q", 1.10f);
+                set("transient", juce::jlimit(0.0f, 1.0f, 0.24f + slot * 0.02f));
+            }
+            else if (beatRole == 7) // Main Melody: open a center vocal pocket, retain definition.
+            {
+                set("proEq0Band1Freq", 280.0f);
+                set("proEq0Band1Gain", -0.8f + slotTone * 0.30f);
+                set("proEq0Band2Freq", 1800.0f);
+                set("proEq0Band2Gain", 0.5f + characterPresence[slot] * 0.20f);
+                set("proEq1Band2Freq", 3200.0f);
+                set("proEq1Band2Gain", -1.4f - std::abs(characterFocus[slot]) * 0.12f);
+                set("proEq1Band2Q", 1.15f);
+                set("proEq5Band3Freq", 4200.0f);
+                set("proEq5Band3Gain", -0.8f - std::abs(characterPresence[slot]) * 0.10f);
+                set("proEq5Band3Q", 1.40f);
+            }
+            else if (beatRole == 8) // Melody Layer 2: slightly deeper vocal pocket.
+            {
+                set("proEq0Band1Freq", 350.0f);
+                set("proEq0Band1Gain", -1.0f + slotTone * 0.25f);
+                set("proEq0Band2Freq", 2200.0f);
+                set("proEq0Band2Gain", 0.2f + characterPresence[slot] * 0.15f);
+                set("proEq1Band2Freq", 2800.0f);
+                set("proEq1Band2Gain", -1.7f - std::abs(characterFocus[slot]) * 0.12f);
+                set("proEq1Band2Q", 1.20f);
+                set("proEq5Band3Freq", 3600.0f);
+                set("proEq5Band3Gain", -1.0f - std::abs(characterPresence[slot]) * 0.10f);
+                set("proEq5Band3Q", 1.45f);
+            }
+            else if (beatRole == 9) // Melody Layer 3: deeper support-layer carve, softer presence.
+            {
+                set("proEq0Band1Freq", 420.0f);
+                set("proEq0Band1Gain", -1.2f + slotTone * 0.20f);
+                set("proEq0Band2Freq", 2500.0f);
+                set("proEq0Band2Gain", 0.0f + characterPresence[slot] * 0.10f);
+                set("proEq1Band2Freq", 3000.0f);
+                set("proEq1Band2Gain", -2.0f - std::abs(characterFocus[slot]) * 0.12f);
+                set("proEq1Band2Q", 1.25f);
+                set("proEq5Band3Freq", 3900.0f);
+                set("proEq5Band3Gain", -1.2f - std::abs(characterPresence[slot]) * 0.10f);
+                set("proEq5Band3Q", 1.50f);
+            }
+
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Beat Pro voicings (no variation offsets).
             auto setBeatProBand = [&](int module, int band, float hz, float gainDb,
@@ -1636,10 +1695,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // gentler, slightly offset and less saturated to sit behind the lead.
             const bool layerTwo = role == 2;
             const int vocalRole = layerTwo ? 1 : 0;
-            const float compThreshold[2] { -10.1f, -18.0f };
-            const float compRatio[2] { 3.0f, 4.0f };
-            const float compAttack[2] { 25.0f, 12.0f };
-            const float compRelease[2] { 150.0f, 90.0f };
+            const float compThreshold[2] { -12.0f, -17.0f };
+            const float compRatio[2] { 3.5f, 3.2f };
+            const float compAttack[2] { 20.0f, 14.0f };
+            const float compRelease[2] { 110.0f, 95.0f };
             const float satDrive[2] { 3.0f, 2.5f };
             const float satTone[2] { 0.30f, 0.25f };
             const float satMix[2] { 0.35f, 0.35f };
@@ -1824,7 +1883,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("deEssFreq", (layerTwo ? 6500.0f : 7866.0f) * freqScale[slot]);
             set("deEssThreshold", (layerTwo ? -24.0f : -27.6f) + thresholdShift[slot]);
             set("deEssRange", juce::jlimit(0.0f, 24.0f, (layerTwo ? 6.0f : 13.9f) + (slot == 1 ? -1.0f : (slot == 4 ? 1.0f : 0.0f))));
-            set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);
+            set("inputGain", 0.0f);
+            set("utilityGain", layerTwo ? 0.0f : 0.5f);
+            set("ceiling", -1.0f); set("limitRelease", 250.0f);
             set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
         }
 
