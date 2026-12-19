@@ -1,0 +1,24 @@
+HFX PRO MODE BUILD FIX — DUPLICATE PRESET ARRAYS
+Date: 2026-12-19
+
+Build log reviewed:
+logs_136397614890.zip
+
+Root cause:
+The professional character upgrade inserted the new Pro variation arrays but
+left the previous legacy arrays declared later in the same function scope.
+MSVC therefore reported C2374/C2086 redefinition errors for:
+freqScale, toneGainOffset, cleanDepth, qScale, thresholdShift, ratioOffset,
+attackScale, releaseScale, driveOffset and mixOffset.
+
+Fix:
+Removed the obsolete legacy array declarations. The newer character-specific
+arrays are now the single authoritative definitions used by both Beat Pro and
+Vocal Pro. No preset logic or Normal Mode logic was intentionally changed by
+this compile correction.
+
+Validation:
+- Duplicate declaration scan for the ten identifiers.
+- ZIP integrity check.
+- This patch addresses the compiler errors shown in the supplied logs. A fresh
+  GitHub Actions build is required to identify any subsequent compiler issues.

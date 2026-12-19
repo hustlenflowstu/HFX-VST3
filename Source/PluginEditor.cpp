@@ -1130,18 +1130,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
         };
 
-        const float freqScale[10] { 1.00f, 0.97f, 1.03f, 0.95f, 1.05f, 0.99f, 0.96f, 1.02f, 1.06f, 1.01f };
-        const float toneGainOffset[10] { 0.0f, -0.5f, 0.35f, -0.7f, 0.65f, -0.25f, -0.4f, 0.2f, 0.85f, 0.15f };
-        const float cleanDepth[10] { 0.0f, 0.35f, -0.15f, 0.55f, -0.25f, 0.2f, 0.45f, -0.1f, 0.65f, 0.10f };
-        const float qScale[10] { 1.00f, 1.06f, 0.94f, 1.10f, 0.92f, 0.97f, 1.12f, 0.95f, 1.08f, 0.98f };
-        const float thresholdShift[10] { 0.0f, 1.0f, -1.5f, 1.8f, -0.8f, 0.6f, -1.0f, 1.2f, -2.0f, -0.3f };
-        const float ratioOffset[10] { 0.0f, -0.4f, 0.6f, -0.7f, 0.2f, -0.3f, 0.8f, -0.2f, 1.0f, -0.1f };
-        const float attackScale[10] { 1.0f, 1.25f, 0.8f, 1.5f, 0.9f, 1.2f, 0.7f, 1.35f, 0.65f, 1.05f };
-        const float releaseScale[10] { 1.0f, 1.2f, 0.85f, 1.35f, 0.9f, 1.15f, 0.8f, 1.25f, 0.75f, 1.05f };
-        const float driveOffset[10] { 0.0f, -0.4f, 0.5f, -0.6f, 0.25f, -0.3f, 0.4f, -0.1f, 0.8f, -0.15f };
-        const float mixOffset[10] { 0.0f, -0.04f, 0.05f, -0.06f, 0.03f, -0.03f, 0.04f, -0.01f, 0.07f, -0.01f };
-
-        if (proBeat)
+        // Legacy preset offset arrays removed; the Pro character profiles above are authoritative.\n\n        if (proBeat)
         {
             // Beat role IDs: 1 Kick, 2 Snare, 3 Perc, 4 Closed Hat, 5 Open Hat,
             // 6 EFX, 7 808/Bass, 8 Main Melody, 9 Melody Layer 2, 10 Melody Layer 3.
