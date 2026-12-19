@@ -1,0 +1,71 @@
+HFX PRO MODE — MODULE-AWARE EQ VOICING & QUALITY UPDATE
+Date: 2026-12-19
+Base: HFX-VST3-main(20261219-103043).zip
+
+Problem found
+-------------
+The previous character helper only wrote Pro Tone Shape (module 0). It did
+not independently shape the other active Pro EQ modules. This meant the
+preset names were not represented consistently across the full EQ chain.
+
+EQ module architecture
+----------------------
+Vocal Pro serial order:
+0 Tone Shape -> 1 Static Clean -> 2 Spike Clean -> 3 Tonal Control -> 4 Vocal Dynamic
+
+Beat Pro serial order:
+0 Tone Shape -> 1 Static Clean -> 5 Resonance
+
+Update
+------
+- Added five-band, ten-voicing character maps.
+- Added module-specific gain, frequency and Q variation policies.
+- Tone Shape and Tonal Control receive controlled tonal contours.
+- Static Clean changes only the depth of existing cuts; it does not create
+  arbitrary corrective boosts.
+- Spike Clean and Resonance receive controlled notch-depth and Q variations.
+- Vocal Dynamic receives controlled changes to active bands 1-4; Band 5 remains
+  available for exact user-guide corrections.
+- HP/LP filter boundaries are not shifted by preset character variation.
+- All values are clamped to safe parameter ranges.
+- Each module writes all five band values and filter types explicitly so a
+  preset load cannot inherit stale settings from the previously selected preset.
+
+Preset identity map
+-------------------
+1 Forward/Punch: more forward attack/body and presence.
+2 Clean: leaner low-mid energy and restrained top.
+3 Dense: fuller body and firmer mid focus.
+4 Natural: restrained tonal changes.
+5 Bright: increased upper presence/air.
+6 Smooth: softened upper mids and top.
+7 Tight: reduced low-body emphasis and more precise cuts.
+8 Warm: increased body with softened upper presence.
+9 Aggressive: stronger mid focus/presence and firmer notch shaping.
+10 Balanced: neutral guide reference.
+
+Guide corrections
+-----------------
+All previously user-specified fixed corrections are applied after the character
+voicing code in the preset branch. This includes Vocal Pro Main Vocal / Layer 2
+Vocal Dynamic Band 5 and the specified Beat Pro Resonance / Tone Shape / Static
+Clean corrections. These fixed values therefore override character offsets.
+
+Normal Mode
+-----------
+No Normal Mode preset or DSP code is modified.
+
+Quality note
+------------
+This is a structured preset-design update, not a claim that fixed EQ curves
+will sound ideal on every recording. EQ presets are starting points. A proper
+quality verdict requires a fresh JUCE build and listening tests on representative
+vocals, kicks, 808s, hats, percussion and melodies at loudness-matched output.
+
+Validation
+----------
+- Source patch applied to uploaded project.
+- Check that both Pro branches invoke every active EQ module.
+- Check that fixed guide corrections occur after module voicing.
+- ZIP CRC/integrity check performed.
+- Full JUCE compilation and DAW audio audition are not performed here.

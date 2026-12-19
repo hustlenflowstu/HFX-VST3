@@ -1098,10 +1098,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
         };
 
-        // Ten deliberately distinct Pro voicings, in dropdown order:
-        // Forward/Punch, Clean, Dense, Natural, Bright, Smooth, Tight, Warm,
-        // Aggressive, Balanced. These are audible but bounded offsets around
-        // each role's guide anchors, not ten copies with tiny random changes.
+        // Ten deliberate Pro voicings. EQ character is now independently applied
+        // to every active EQ module below; the dynamics/saturation profiles
+        // provide additional contrast. All offsets remain bounded around the guide.
         const float freqScale[10] { 1.00f, 0.98f, 1.02f, 1.00f, 1.04f, 0.97f, 0.96f, 1.01f, 1.05f, 1.00f };
         const float toneGainOffset[10] { 0.0f, -0.7f, 0.8f, -0.2f, 1.1f, -0.9f, -0.4f, 0.9f, 1.5f, 0.0f };
         const float cleanDepth[10] { 0.0f, 0.7f, -0.4f, 0.2f, -0.2f, 0.9f, 1.0f, -0.3f, 0.5f, 0.0f };
@@ -1116,17 +1115,90 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         const float characterBody[10]     { 0.8f, -0.6f, 1.4f, 0.2f, -0.4f, 0.3f, -1.0f, 1.6f, 0.5f, 0.0f };
         const float characterFocus[10]    { 1.1f, 0.4f, -0.5f, -0.2f, 0.7f, -0.8f, 0.5f, -0.5f, 1.6f, 0.0f };
         const float characterPresence[10] { 0.5f, 0.2f, -0.4f, 0.0f, 1.5f, -1.1f, 0.2f, -0.6f, 1.3f, 0.0f };
-        auto applyProCharacterTone = [&](const BandAnchor bands[5], int presetSlot)
+        // Apply a named, module-aware Pro EQ voicing. Each module has a
+        // distinct responsibility; preset variation is applied independently
+        // to every active band instead of changing Tone Shape alone.
+        const float proBandCharacter[5][10] = {
+            // Band 1: low body / foundation
+            { 0.8f, -0.6f, 1.4f, 0.2f, -0.4f, 0.3f, -1.0f, 1.6f, 0.5f, 0.0f },
+            // Band 2: low-mid weight / boxiness
+            { 0.4f, -0.8f, 1.0f, 0.1f, -0.3f, 0.2f, -0.9f, 1.1f, 0.8f, 0.0f },
+            // Band 3: mid focus / clarity
+            { 1.1f, 0.4f, -0.5f, -0.2f, 0.7f, -0.8f, 0.5f, -0.5f, 1.6f, 0.0f },
+            // Band 4: upper presence
+            { 0.5f, 0.2f, -0.4f, 0.0f, 1.5f, -1.1f, 0.2f, -0.6f, 1.3f, 0.0f },
+            // Band 5: air / high detail
+            { 0.3f, 0.1f, -0.2f, 0.0f, 1.0f, -0.8f, 0.1f, -0.3f, 0.8f, 0.0f }
+        };
+        const float proFreqCharacter[10] {
+            1.000f, 0.985f, 1.015f, 1.000f, 1.025f,
+            0.975f, 0.965f, 1.010f, 1.030f, 1.000f
+        };
+        const float proQCharacter[10] {
+            1.000f, 1.045f, 0.960f, 1.000f, 0.930f,
+            1.055f, 1.085f, 0.965f, 1.100f, 1.000f
+        };
+        auto applyProEqCharacter = [&](int module, const BandAnchor bands[5], int presetSlot)
         {
-            const float offsets[3] { characterBody[presetSlot], characterFocus[presetSlot], characterPresence[presetSlot] };
-            for (int band = 1; band <= 3; ++band)
+            // Module IDs: 0 Tone Shape, 1 Static Clean, 2 Spike Clean,
+            // 3 Tonal Control, 4 Vocal Dynamic, 5 Beat Resonance.
+            const float moduleGainScale[6] { 1.00f, 0.48f, 0.42f, 1.15f, 0.58f, 0.55f };
+            const float moduleFreqScale[6] { 1.00f, 0.70f, 1.15f, 0.85f, 0.65f, 1.10f };
+            const float moduleQScale[6] { 0.85f, 0.90f, 1.15f, 0.90f, 0.85f, 1.20f };
+
+            for (int band = 0; band < 5; ++band)
             {
-                if (bands[band].type == 3 || bands[band].type == 4)
+                const auto& anchor = bands[band];
+                const bool filterEdge = (anchor.type == 0 || anchor.type == 7);
+                const bool bellOrShelf = (anchor.type >= 3 && anchor.type <= 6);
+                const bool active = std::abs(anchor.gain) > 0.001f || std::abs(anchor.dynamicDb) > 0.001f;
+                const juce::String prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
+
+                float frequency = anchor.hz;
+                float gain = anchor.gain;
+                float q = anchor.q;
+                float dynamicDb = anchor.dynamicDb;
+
+                // Leave HP/LP boundaries stable. Bell/shelf centers can move
+                // slightly to make the preset character audible but controlled.
+                if (!filterEdge && active && band > 0)
+                    frequency *= 1.0f + (proFreqCharacter[presetSlot] - 1.0f) * moduleFreqScale[module];
+
+                if (active)
                 {
-                    const auto id = "proEq0Band" + juce::String(band) + "Gain";
-                    const float current = bands[band].gain;
-                    set(id, juce::jlimit(-18.0f, 18.0f, current + offsets[band - 1]));
+                    const float character = proBandCharacter[band][presetSlot];
+                    if (module == 0 || module == 3) // Tone Shape / Tonal Control
+                    {
+                        if (bellOrShelf && band > 0)
+                            gain += character * moduleGainScale[module];
+                    }
+                    else if (module == 1) // Static Clean: alter only existing cuts, never invent boosts.
+                    {
+                        if (anchor.gain < 0.0f)
+                            gain -= character * moduleGainScale[module];
+                    }
+                    else if (module == 2 || module == 5) // Spike Clean / Resonance: notch depth and precision.
+                    {
+                        if (anchor.gain < 0.0f)
+                            gain -= character * moduleGainScale[module];
+                        q *= 1.0f + (proQCharacter[presetSlot] - 1.0f) * moduleQScale[module];
+                    }
+                    else if (module == 4) // Vocal Dynamic: shape active dynamic bands, not fixed Band 5.
+                    {
+                        if (band < 4)
+                        {
+                            gain += character * moduleGainScale[module] * 0.65f;
+                            if (std::abs(dynamicDb) > 0.001f)
+                                dynamicDb *= juce::jlimit(0.80f, 1.20f, 1.0f + character * 0.035f);
+                        }
+                    }
                 }
+
+                set(prefix + "Freq", juce::jlimit(20.0f, 20000.0f, frequency));
+                set(prefix + "Gain", juce::jlimit(-18.0f, 18.0f, gain));
+                set(prefix + "Q", juce::jlimit(0.20f, 8.0f, q));
+                set(prefix + "Dynamic", juce::jlimit(-18.0f, 18.0f, dynamicDb));
+                set(prefix + "Type", (float)anchor.type);
             }
         };
 
@@ -1500,7 +1572,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(0, tone, moduleFreq, toneGainOffset[slot], qScale[slot], false);
             writeModule(1, clean, moduleFreq, cleanDepth[slot], qScale[slot], true);
             writeModule(5, resonance, moduleFreq, cleanDepth[slot] * 0.35f, qScale[slot], false);
-            applyProCharacterTone(tone, slot);
+            applyProEqCharacter(0, tone, slot);
+            applyProEqCharacter(1, clean, slot);
+            applyProEqCharacter(5, resonance, slot);
 
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Beat Pro voicings (no variation offsets).
@@ -1700,7 +1774,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(2, spike, freqScale[slot], 0.0f, qScale[slot], true);
             writeModule(3, tonal, freqScale[slot], toneGainOffset[slot] * 0.5f, qScale[slot], false);
             writeModule(4, vocalDyn, freqScale[slot], 0.0f, qScale[slot], true);
-            applyProCharacterTone(tone, slot);
+            applyProEqCharacter(0, tone, slot);
+            applyProEqCharacter(1, clean, slot);
+            applyProEqCharacter(2, spike, slot);
+            applyProEqCharacter(3, tonal, slot);
+            applyProEqCharacter(4, vocalDyn, slot);
 
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Vocal Pro voicings (no variation offsets).
