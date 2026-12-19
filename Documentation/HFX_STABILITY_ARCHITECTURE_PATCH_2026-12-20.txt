@@ -1,0 +1,33 @@
+HFX STABILITY ARCHITECTURE PATCH — 2026-12-20
+
+Scope
+- Prioritise audio continuity during mode/role changes and project reopen.
+- No DSP voicing or UI layout changes.
+
+Changes
+1. Editor mode/role transitions no longer save and immediately replay full role
+   snapshots into live APVTS parameters.
+2. The timer fallback for host-automated mode changes refreshes selectors only;
+   it does not replay parameter snapshots.
+3. restoreCurrentRoleState is now UI-only. It clears the preset selection rather
+   than falsely showing a preset whose parameters have not been explicitly loaded.
+4. Host project state restoration uses JUCE AudioProcessorValueTreeState::replaceState
+   after validating the XML root/type. This is the standard APVTS state restoration
+   path; it avoids replaying every parameter through setValueNotifyingHost, which
+   can generate a burst of host automation notifications during project load.
+5. Explicit preset selection still applies the preset through the existing applyPreset
+   path. DSP algorithms, parameter IDs, preset definitions and UI layout are unchanged.
+
+Intentional stability trade-off
+- Automatic per-role snapshot recall is disabled during mode/role changes.
+- After changing mode or role, select the desired preset explicitly.
+- This avoids applying a large bank of parameters while audio is running.
+- Previously stored role snapshots remain in the state for compatibility but are
+  not automatically replayed by the editor.
+
+Validation
+- ZIP archive integrity checked.
+- Source-level assertions checked for no snapshot restore in mode/role callbacks,
+  UI-only restoreCurrentRoleState, and JUCE APVTS replaceState in setStateInformation.
+- Not compiled with JUCE and not tested in Ableton in this environment.
+- Treat as a test candidate, not a release build.

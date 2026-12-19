@@ -439,36 +439,34 @@ HFXAudioProcessorEditor::HFXAudioProcessorEditor(HFXAudioProcessor& p)
     addAndMakeVisible(stemRole);
     stemRole.onChange = [this]
     {
-        saveCurrentRoleState();
+        // Role selection changes routing/UI only. Never replay a full role
+        // snapshot into live parameters while the audio thread is processing.
         const int selectedRole = stemRole.getSelectedId();
-        processor.setSelectedUiRole(trackMode.getSelectedId() == 2 || trackMode.getSelectedId() == 4, selectedRole);
+        const bool beat = trackMode.getSelectedId() == 2 || trackMode.getSelectedId() == 4;
+        processor.setSelectedUiRole(beat, selectedRole);
         const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
         if (auto* roleParam = processor.state().getParameter("stemRole"))
             roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
         activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
-        restoreCurrentRoleState();
+        presetBox.setSelectedId(0, juce::dontSendNotification);
         updateTabVisibility();
         resized();
         repaint();
     };
     trackMode.onChange = [this]
     {
-        // Save the outgoing mode/role before changing the processor parameter.
-        saveCurrentRoleState();
-
+        // Mode selection changes the active DSP profile only. No snapshot replay
+        // or bulk parameter reset is allowed during live audio processing.
         const int selectedMode = juce::jlimit(0, 3, trackMode.getSelectedId() - 1);
         if (auto* modeParam = processor.state().getParameter("trackMode"))
             modeParam->setValueNotifyingHost(modeParam->convertTo0to1((float) selectedMode));
 
-        // The ComboBox callback already handles this mode transition. Keep the
-        // timer's host-automation fallback from processing the same change twice.
         lastPresetMode = trackMode.getSelectedId();
-
         refreshRoleChoices();
         activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
-        restoreCurrentRoleState();
+        presetBox.setSelectedId(0, juce::dontSendNotification);
         updateTabVisibility();
         resized();
         repaint();
@@ -647,65 +645,13 @@ void HFXAudioProcessorEditor::saveCurrentRoleState()
 
 void HFXAudioProcessorEditor::restoreCurrentRoleState()
 {
-    if (activeRoleStateKey < 0)
-        return;
-
-    const int savedPreset = processor.getRolePresetId(activeRoleStateKey);
-    const auto resetToFactoryDefaults = [this]()
-    {
-        static const char* const resettableParameterIds[] {
-            "eqFreq", "eqGain", "eqQ",
-            "eqBandFreq0", "eqBandGain0", "eqBandQ0", "eqBandDynamic0", "eqBandType0",
-            "eqBandFreq1", "eqBandGain1", "eqBandQ1", "eqBandDynamic1", "eqBandType1",
-            "eqBandFreq2", "eqBandGain2", "eqBandQ2", "eqBandDynamic2", "eqBandType2",
-            "eqBandFreq3", "eqBandGain3", "eqBandQ3", "eqBandDynamic3", "eqBandType3",
-            "eqBandFreq4", "eqBandGain4", "eqBandQ4", "eqBandDynamic4", "eqBandType4",
-            "threshold", "ratio", "attack", "release",
-            "drive", "tone", "warmth", "satMix",
-            "width", "pan", "leftPan", "rightPan", "monoFreq", "haasMs",
-            "transient", "inputGain", "utilityGain", "ceiling", "limitRelease",
-            "drumDrive", "drumDamp", "drumBoom",
-            "deEssFreq", "deEssThreshold", "deEssRange"
-        };
-        for (const auto* parameterId : resettableParameterIds)
-            if (auto* parameter = processor.state().getParameter(parameterId))
-                parameter->setValueNotifyingHost(parameter->getDefaultValue());
-
-        for (int module = 0; module < 6; ++module)
-            for (int band = 0; band < 5; ++band)
-            {
-                const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
-                for (const auto* suffix : { "Freq", "Gain", "Q", "Dynamic", "Type" })
-                    if (auto* parameter = processor.state().getParameter(prefix + suffix))
-                        parameter->setValueNotifyingHost(parameter->getDefaultValue());
-            }
-    };
-
-    // A role with no explicitly selected preset must remain at factory defaults.
-    // Do not restore a stale/manual snapshot in this state: changing mode or
-    // role must never silently apply an old preset's EQ/comp/saturation values.
-    bool restoredPresetState = false;
-    if (savedPreset > 0)
-        restoredPresetState = processor.restoreRoleSnapshot(activeRoleStateKey);
-
-    if (!restoredPresetState)
-    {
-        resetToFactoryDefaults();
-        presetBox.setSelectedId(0, juce::dontSendNotification);
+    // UI-only by design. The host restores the active APVTS parameter state.
+    // Replaying a role snapshot here caused many sequential parameter writes
+    // while audio was running, which could expose partially restored profiles.
+    // A role's preset must be explicitly selected to apply its parameter bank.
+    presetBox.setSelectedId(0, juce::dontSendNotification);
+    if (stemRole.getSelectedId() > 0)
         presetBox.setText(stemRole.getText() + " PRESETS", juce::dontSendNotification);
-        // Repair a stale preset ID if its saved snapshot is missing/corrupt.
-        if (savedPreset > 0)
-            processor.storeRoleSnapshot(activeRoleStateKey, 0);
-    }
-    else
-    {
-        // Restore only a preset-backed snapshot. Snapshot restore deliberately
-        // excludes trackMode, stemRole and bypass (bypass is global to the instance).
-        presetBox.setSelectedId(savedPreset, juce::dontSendNotification);
-    }
-
-    rebuildAttachments();
-    updateTabVisibility();
 }
 
 void HFXAudioProcessorEditor::refreshRoleChoices()
@@ -744,15 +690,16 @@ void HFXAudioProcessorEditor::refreshRoleChoices()
 
     stemRole.onChange = [this]
     {
-        saveCurrentRoleState();
+        // Role selection changes routing/UI only; it never replays a snapshot.
         const int selectedRole = stemRole.getSelectedId();
-        processor.setSelectedUiRole(trackMode.getSelectedId() == 2 || trackMode.getSelectedId() == 4, selectedRole);
+        const bool beatMode = trackMode.getSelectedId() == 2 || trackMode.getSelectedId() == 4;
+        processor.setSelectedUiRole(beatMode, selectedRole);
         const int dspRole = selectedRole >= 8 ? 8 : selectedRole;
         if (auto* roleParam = processor.state().getParameter("stemRole"))
             roleParam->setValueNotifyingHost(roleParam->convertTo0to1((float)(dspRole - 1)));
         activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
-        restoreCurrentRoleState();
+        presetBox.setSelectedId(0, juce::dontSendNotification);
         updateTabVisibility();
         resized();
         repaint();
@@ -2602,12 +2549,13 @@ void HFXAudioProcessorEditor::timerCallback()
     const int currentMode = trackMode.getSelectedId();
     if (currentMode != lastPresetMode)
     {
-        saveCurrentRoleState();
+        // Host automation may change Track Mode without a ComboBox callback.
+        // Refresh selectors only; never restore a snapshot from the timer.
         lastPresetMode = currentMode;
         refreshRoleChoices();
         activeRoleStateKey = getCurrentRoleStateKey();
         refreshPresetChoices();
-        restoreCurrentRoleState();
+        presetBox.setSelectedId(0, juce::dontSendNotification);
         updateTabVisibility();
         resized();
     }
