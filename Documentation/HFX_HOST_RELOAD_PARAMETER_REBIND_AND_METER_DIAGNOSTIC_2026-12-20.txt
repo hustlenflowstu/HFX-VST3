@@ -1,0 +1,35 @@
+HFX HOST RELOAD / PARAMETER REBIND FIX
+Date: 2026-12-20
+
+Observed tester screenshots:
+- Compressor page showed threshold -60 dB, ratio 20:1, GR 321.2 dB.
+- EQ pages showed extreme edge-of-range frequency/curve states (20 kHz) and
+  maximum cuts, while L/R peak and output meters displayed -90 dBFS.
+- Pan & Width showed width 1.92 and correlation 1.00.
+
+Source issue fixed:
+- setStateInformation() previously called apvts.replaceState() on every host
+  project/state restore. The editor's attachments and processor-side parameter
+  references are intended to remain bound to the existing APVTS parameter set.
+  Replacing the root tree during reload can produce stale UI/state relationships.
+- Host restore now applies normalized values to existing parameter objects,
+  clamps malformed normalized values, and restores HFX snapshot/UI metadata on
+  the existing root tree.
+
+Important diagnostic interpretation:
+- A -90 dBFS input/output meter means the plugin is receiving silence (or the
+  host has stopped feeding that instance); parameter restoration alone cannot
+  prove the audio-routing cause. After this build, confirm the host track meter
+  is moving before HFX and compare HFX input/output meters.
+- GR 321.2 dB is not a valid practical compressor reduction reading. If it
+  persists with moving input meters, the compressor meter/detector path needs a
+  separate correction. Do not use this screenshot's displayed GR as a sound
+  quality measurement.
+- Width 1.92 is close to the configured maximum and should be checked against
+  the selected role preset; correlation 1.00 with no input signal is not a valid
+  stereo-width test.
+
+Validation status:
+- Source-level change only. ZIP integrity can be checked, but this project has
+  not been compiled or tested in Ableton in this environment. Treat as a test
+  candidate, not a verified release.

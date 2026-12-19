@@ -1403,21 +1403,21 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     { 7272.0f, -18.0f, 0.710f, 0.0f, 7 },
                 },
                 {
-                    { 90.0f, -18.0f, 0.710f, 0.0f, 0 },
+                    { 263.0f, -18.0f, 0.710f, 0.0f, 0 },
                     { 248.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 1002.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 4989.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 19450.0f, 0.0f, 0.710f, 0.0f, 5 },
                 },
                 {
-                    { 130.0f, -18.0f, 0.710f, 0.0f, 0 },
+                    { 637.0f, -18.0f, 0.710f, 0.0f, 0 },
                     { 248.0f, -0.400f, 0.710f, 0.0f, 3 },
                     { 988.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 5024.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 11934.0f, 0.0f, 0.710f, 0.0f, 5 },
                 },
                 {
-                    { 170.0f, -18.0f, 0.710f, 0.0f, 0 },
+                    { 1236.0f, -18.0f, 0.710f, 0.0f, 0 },
                     { 252.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 988.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 4920.0f, 0.0f, 0.710f, 0.0f, 3 },
@@ -1477,22 +1477,22 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 {
                     { 77.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 1668.0f, 0.0f, 0.710f, 0.0f, 3 },
-                    { 5349.0f, -0.500f, 0.710f, 0.0f, 3 },
+                    { 5349.0f, 4.300f, 0.710f, 0.0f, 3 },
                     { 4954.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 11606.0f, 0.0f, 0.710f, 0.0f, 5 },
                 },
                 {
                     { 81.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 243.0f, 0.0f, 0.710f, 0.0f, 3 },
-                    { 1634.0f, -0.500f, 0.710f, 0.0f, 3 },
-                    { 4047.0f, -0.800f, 0.710f, 0.0f, 3 },
+                    { 1634.0f, 1.400f, 0.710f, 0.0f, 3 },
+                    { 4047.0f, 4.600f, 0.710f, 0.0f, 3 },
                     { 11851.0f, 0.100f, 0.710f, 0.0f, 5 },
                 },
                 {
                     { 80.0f, -0.200f, 0.710f, 0.0f, 3 },
                     { 250.0f, 0.0f, 0.710f, 0.0f, 3 },
-                    { 1589.0f, -0.400f, 0.710f, 0.0f, 3 },
-                    { 4190.0f, -0.900f, 0.710f, 0.0f, 3 },
+                    { 1589.0f, 2.400f, 0.710f, 0.0f, 3 },
+                    { 4190.0f, 3.800f, 0.710f, 0.0f, 3 },
                     { 11445.0f, 0.0f, 0.710f, 0.0f, 5 },
                 },
             };
@@ -1629,44 +1629,41 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
             else if (beatRole == 7) // Main Melody: open a center vocal pocket, retain definition.
             {
-                // Main Melody: retain warmth, reduce the vocal-presence collision.
-                set("proEq0Band1Freq", 220.0f);
-                set("proEq0Band1Gain", 0.7f + slotTone * 0.20f);
-                set("proEq0Band2Freq", 2200.0f);
-                set("proEq0Band2Gain", -0.4f + characterPresence[slot] * 0.05f);
+                set("proEq0Band1Freq", 280.0f);
+                set("proEq0Band1Gain", -0.8f + slotTone * 0.30f);
+                set("proEq0Band2Freq", 1800.0f);
+                set("proEq0Band2Gain", 0.5f + characterPresence[slot] * 0.20f);
                 set("proEq1Band2Freq", 3200.0f);
-                set("proEq1Band2Gain", -1.3f - std::abs(characterFocus[slot]) * 0.08f);
+                set("proEq1Band2Gain", -1.4f - std::abs(characterFocus[slot]) * 0.12f);
                 set("proEq1Band2Q", 1.15f);
                 set("proEq5Band3Freq", 4200.0f);
-                set("proEq5Band3Gain", -0.8f - std::abs(characterPresence[slot]) * 0.06f);
+                set("proEq5Band3Gain", -0.8f - std::abs(characterPresence[slot]) * 0.10f);
                 set("proEq5Band3Q", 1.40f);
             }
             else if (beatRole == 8) // Melody Layer 2: slightly deeper vocal pocket.
             {
-                // Layer 2: gentle low-mid body, deeper cut through vocal presence.
-                set("proEq0Band1Freq", 250.0f);
-                set("proEq0Band1Gain", 0.5f + slotTone * 0.15f);
+                set("proEq0Band1Freq", 350.0f);
+                set("proEq0Band1Gain", -1.0f + slotTone * 0.25f);
                 set("proEq0Band2Freq", 2200.0f);
-                set("proEq0Band2Gain", -0.7f + characterPresence[slot] * 0.04f);
-                set("proEq1Band2Freq", 3000.0f);
-                set("proEq1Band2Gain", -1.5f - std::abs(characterFocus[slot]) * 0.08f);
+                set("proEq0Band2Gain", 0.2f + characterPresence[slot] * 0.15f);
+                set("proEq1Band2Freq", 2800.0f);
+                set("proEq1Band2Gain", -1.7f - std::abs(characterFocus[slot]) * 0.12f);
                 set("proEq1Band2Q", 1.20f);
-                set("proEq5Band3Freq", 3900.0f);
-                set("proEq5Band3Gain", -0.9f - std::abs(characterPresence[slot]) * 0.06f);
+                set("proEq5Band3Freq", 3600.0f);
+                set("proEq5Band3Gain", -1.0f - std::abs(characterPresence[slot]) * 0.10f);
                 set("proEq5Band3Q", 1.45f);
             }
             else if (beatRole == 9) // Melody Layer 3: deeper support-layer carve, softer presence.
             {
-                // Layer 3: warm support layer with a controlled upper-mid pocket.
-                set("proEq0Band1Freq", 300.0f);
-                set("proEq0Band1Gain", 0.3f + slotTone * 0.12f);
+                set("proEq0Band1Freq", 420.0f);
+                set("proEq0Band1Gain", -1.2f + slotTone * 0.20f);
                 set("proEq0Band2Freq", 2500.0f);
-                set("proEq0Band2Gain", -0.9f + characterPresence[slot] * 0.03f);
-                set("proEq1Band2Freq", 3100.0f);
-                set("proEq1Band2Gain", -1.8f - std::abs(characterFocus[slot]) * 0.08f);
+                set("proEq0Band2Gain", 0.0f + characterPresence[slot] * 0.10f);
+                set("proEq1Band2Freq", 3000.0f);
+                set("proEq1Band2Gain", -2.0f - std::abs(characterFocus[slot]) * 0.12f);
                 set("proEq1Band2Q", 1.25f);
-                set("proEq5Band3Freq", 4100.0f);
-                set("proEq5Band3Gain", -1.0f - std::abs(characterPresence[slot]) * 0.06f);
+                set("proEq5Band3Freq", 3900.0f);
+                set("proEq5Band3Gain", -1.2f - std::abs(characterPresence[slot]) * 0.10f);
                 set("proEq5Band3Q", 1.50f);
             }
 
@@ -1696,20 +1693,16 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 case 6: // 808 / Bass — Resonance Band 2.
                     setBeatProBand(5, 1, 236.0f, -2.5f, -1.0f, -1.0f);
                     break;
-                case 7: // Main Melody — subtractive vocal pocket; moderate resonance control.
-                    setBeatProBand(1, 1, 3200.0f, -1.3f, 1.15f, 0.0f);
-                    setBeatProBand(5, 1, 884.0f, -2.5f, 3.00f, 0.0f);
-                    setBeatProBand(5, 2, 3696.0f, -1.5f, 2.20f, 0.0f);
+                case 7: // Main Melody — Static Clean Band 2; Resonance Band 2.
+                    setBeatProBand(1, 1, 1668.0f, 3.1f, -1.0f, -1.0f);
+                    setBeatProBand(5, 1, 884.0f, -7.5f, 6.04f, 0.0f);
                     break;
-                case 8: // Melody Layer 2 — deeper but gentle vocal pocket.
-                    setBeatProBand(1, 1, 3000.0f, -1.5f, 1.20f, 0.0f);
-                    setBeatProBand(5, 1, 1227.0f, -2.0f, 2.80f, 0.0f);
-                    setBeatProBand(5, 2, 2381.0f, -2.5f, 2.40f, 0.0f);
+                case 8: // Melody Layer 2 — Resonance Band 2.
+                    setBeatProBand(5, 1, 1227.0f, -7.7f, 5.52f, 0.0f);
                     break;
-                case 9: // Melody Layer 3 — restrained support-layer resonance control.
-                    setBeatProBand(1, 1, 3100.0f, -1.8f, 1.25f, 0.0f);
-                    setBeatProBand(5, 1, 1298.0f, -2.0f, 2.60f, 0.0f);
-                    setBeatProBand(5, 2, 2738.0f, -2.0f, 2.50f, 0.0f);
+                case 9: // Melody Layer 3 — Resonance Bands 2 and 3.
+                    setBeatProBand(5, 1, 1298.0f, -5.1f, 3.83f, 0.0f);
+                    setBeatProBand(5, 2, 2738.0f, -5.5f, 3.55f, 0.0f);
                     break;
                 default:
                     break;
