@@ -1,0 +1,70 @@
+HFX PRO MODE — STATE/ATTACHMENT STABILITY + MIX PRESET REFINEMENT
+Date: 2026-12-19
+Base: HFX-VST3-main(20261219-132511).zip
+
+1. Instance/editor stability
+----------------------------
+Root cause addressed: restoreRoleSnapshot previously called APVTS replaceState()
+while the plugin editor could be active. Replacing the complete APVTS ValueTree
+can disrupt host/UI attachment relationships and make controls appear
+unresponsive after switching role/mode or reopening editor windows.
+
+Fix:
+- Restore snapshot values into existing APVTS parameter objects in-place.
+- Do not replace the root APVTS ValueTree during role restore.
+- Preserve trackMode and stemRole selected by the UI.
+- Ignore non-finite snapshot values.
+- This is intended to fix the reported sequence: choose a Pro preset on one
+  track, open another HFX instance, return to the first, and adjust its EQ.
+
+2. Mix guideline compliance
+---------------------------
+The supplied Pro Mode guideline specifies:
+- Tone Shape is the primary broad tone / high-pass stage.
+- Static Clean is subtractive correction, not a broad boost stage.
+- Resonance is narrow ring suppression.
+- Vocal Dynamic uses detector-driven reduction with neutral static gain.
+
+The previous Kick, Snare and Bass anchors violated these roles with extreme
+positive gains in Static Clean. Rebalanced the profiles:
+- Kick: 25 Hz low cut, modest 62 Hz weight, 240 Hz cleanup, 3.2 kHz attack;
+  Static Clean subtractive cuts; Resonance notches.
+- Snare: 190 Hz body, 1.5 kHz body definition, 4.2 kHz crack, 11 kHz air;
+  Static Clean subtractive cuts and narrow Resonance control.
+- 808/Bass: 55 Hz fundamental, 115 Hz harmonics, 230/420 Hz cleanup,
+  modest upper harmonic definition; Resonance cut at 236 Hz.
+
+3. Snare preset 2 / Bass / Kick
+-------------------------------
+- Snare compressor attack and transient settings are tuned to preserve the
+  initial crack; the second preset slot receives a stronger but bounded profile.
+- 808/Bass has a slower attack to preserve the initial waveform and controlled
+  low-mid cleanup.
+- Kick uses a modest low-end lift and restrained transient enhancement.
+- Saturation is moderated to avoid turning loudness into distortion.
+
+4. Vocal Pro
+------------
+- Main Vocal compressor anchor: threshold -15 dB, ratio 4:1, attack 16 ms,
+  release 95 ms.
+- Layer 2 remains gentler.
+- Main Vocal output gain raised to +1.2 dB; Layer 2 +0.3 dB, into the existing
+  -1 dB ceiling limiter.
+- Vocal Dynamic static gain is held at 0 dB; per-preset detector-driven dynamic
+  amount is introduced on bands 1-4, preserving the fixed Band 5 guide setting.
+
+5. Preset identity
+------------------
+The ten named preset slots and their per-slot EQ/dynamics/saturation voicings
+remain deterministic. Module responsibilities follow the supplied guide.
+The preset system remains role-specific and Normal Mode source is unchanged.
+
+6. Validation
+-------------
+- Source patch applied to the latest uploaded project.
+- ZIP integrity and targeted source assertions checked.
+- No MSVC/JUCE compilation or DAW audition was run here.
+- Confirm in Ableton: save project, close/reopen editor, open a second HFX
+  instance, return to the first, switch Pro EQ modules and adjust all bands.
+- Boom and loudness are source-dependent; verify with kick/808 stems and
+  loudness-matched output while preserving headroom.

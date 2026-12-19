@@ -1186,13 +1186,15 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                         gain -= (0.35f + std::abs(character) * 0.35f);
                     q *= 1.0f + (proQCharacter[presetSlot] - 1.0f) * moduleQScale[module];
                 }
-                else if (module == 4) // Vocal Dynamic: vary active dynamic bands; preserve fixed Band 5 guide point.
+                else if (module == 4) // Vocal Dynamic: static gain remains neutral; vary detector-driven reduction.
                 {
                     if (band < 4 && (active || bellOrShelf))
                     {
-                        gain += character * moduleGainScale[module] * 0.65f;
-                        if (std::abs(dynamicDb) > 0.001f)
-                            dynamicDb *= juce::jlimit(0.80f, 1.20f, 1.0f + character * 0.035f);
+                        gain = 0.0f;
+                        const float presetDynamic[10] { 2.2f, 1.4f, 3.0f, 1.0f, 1.8f,
+                                                        2.6f, 2.4f, 1.5f, 3.4f, 2.0f };
+                        dynamicDb = juce::jlimit(0.0f, 12.0f,
+                            juce::jmax(dynamicDb, presetDynamic[presetSlot]));
                     }
                 }
 
@@ -1211,11 +1213,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // Beat role IDs: 1 Kick, 2 Snare, 3 Perc, 4 Closed Hat, 5 Open Hat,
             // 6 EFX, 7 808/Bass, 8 Main Melody, 9 Melody Layer 2, 10 Melody Layer 3.
             const int beatRole = juce::jlimit(0, 9, role - 1);
-            float compThreshold[10] { -10.0f, -8.5f, -10.0f, -10.1f, -10.5f, -10.8f, -9.5f, -10.1f, -10.6f, -10.0f };
-            float compRatio[10]     { 4.0f, 4.5f, 3.0f, 2.5f, 3.0f, 3.5f, 3.2f, 2.5f, 3.0f, 3.5f };
-            float compAttack[10]    { 30.0f, 22.0f, 10.0f, 5.0f, 8.0f, 15.0f, 28.0f, 20.0f, 15.0f, 10.0f };
-            float compRelease[10]   { 80.0f, 90.0f, 70.0f, 50.0f, 120.0f, 150.0f, 115.0f, 120.0f, 110.0f, 100.0f };
-            float satDrive[10]     { 10.0f, 5.0f, 6.0f, 4.0f, 5.0f, 3.0f, 5.0f, 5.5f, 4.5f, 5.0f };
+            float compThreshold[10] { -11.0f, -12.0f, -10.0f, -10.1f, -10.5f, -10.8f, -13.0f, -10.1f, -10.6f, -10.0f };
+            float compRatio[10]     { 3.5f, 4.5f, 3.0f, 2.5f, 3.0f, 3.5f, 3.5f, 2.5f, 3.0f, 3.5f };
+            float compAttack[10]    { 28.0f, 24.0f, 10.0f, 5.0f, 8.0f, 15.0f, 30.0f, 20.0f, 15.0f, 10.0f };
+            float compRelease[10]   { 85.0f, 85.0f, 70.0f, 50.0f, 120.0f, 150.0f, 125.0f, 120.0f, 110.0f, 100.0f };
+            float satDrive[10]     { 7.0f, 6.0f, 6.0f, 4.0f, 5.0f, 3.0f, 6.0f, 5.5f, 4.5f, 5.0f };
             float satTone[10]      { 0.0f, 0.20f, 0.10f, 0.0f, 0.25f, 0.0f, 0.40f, 0.10f, 0.35f, 0.40f };
             float satMix[10]       { 0.50f, 0.40f, 0.50f, 0.35f, 0.30f, 0.35f, 0.40f, 0.50f, 0.20f, 0.30f };
             float roleWidth[10]    { 1.00f, 0.40f, 0.10f, 0.10f, 0.10f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f };
@@ -1254,29 +1256,33 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             switch (beatRole)
             {
                 case 0: // Kick
-                    tone[0] = { 30.0f, -18.0f, 0.707f, 0.0f, 0 };
-                    tone[1] = { 30.0f, 8.0f, 1.02f, 0.0f, 3 };
-                    tone[2] = { 975.0f, 0.0f, 0.71f, 0.0f, 3 };
-                    tone[3] = { 2977.0f, -0.1f, 0.71f, 0.0f, 3 };
-                    tone[4] = { 4369.0f, -18.0f, 0.71f, 0.0f, 7 };
-                    clean[0] = { 57.0f, 0.3f, 0.71f, 0.0f, 3 };
-                    clean[1] = { 50.0f, 13.4f, 0.42f, 0.0f, 3 };
-                    clean[2] = { 995.0f, -0.2f, 0.71f, 0.0f, 3 };
-                    clean[3] = { 3594.0f, 4.4f, 0.71f, 0.0f, 3 };
+                    tone[0] = { 25.0f, 0.0f, 0.707f, 0.0f, 1 };
+                    tone[1] = { 62.0f, 2.0f, 0.85f, 0.0f, 3 };
+                    tone[2] = { 240.0f, -1.2f, 1.00f, 0.0f, 3 };
+                    tone[3] = { 3200.0f, 1.0f, 0.85f, 0.0f, 3 };
+                    tone[4] = { 14000.0f, 0.4f, 0.707f, 0.0f, 5 };
+                    clean[0] = { 70.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    clean[1] = { 280.0f, -2.0f, 1.05f, 0.0f, 3 };
+                    clean[2] = { 520.0f, -1.0f, 1.20f, 0.0f, 3 };
+                    clean[3] = { 3500.0f, -0.5f, 1.00f, 0.0f, 3 };
                     resonance[0] = { 59.0f, 0.0f, 0.71f, 0.0f, 3 };
-                    resonance[1] = { 148.0f, 2.4f, 0.99f, 0.0f, 3 };
-                    resonance[2] = { 405.0f, 1.7f, 1.64f, 0.0f, 3 };
-                    resonance[3] = { 7689.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    resonance[1] = { 148.0f, -2.4f, 0.99f, 0.0f, 3 };
+                    resonance[2] = { 405.0f, -1.7f, 1.64f, 0.0f, 3 };
+                    resonance[3] = { 7689.0f, -0.5f, 2.00f, 0.0f, 3 };
                     break;
                 case 1: // Snare
-                    tone[0] = { 55.0f, -18.0f, 0.71f, 0.0f, 0 };
-                    clean[0] = { 79.0f, 0.0f, 0.71f, 0.0f, 3 };
-                    clean[1] = { 158.0f, 10.0f, 0.68f, 0.0f, 3 };
-                    clean[2] = { 791.0f, 2.8f, 0.71f, 0.0f, 3 };
-                    clean[3] = { 4989.0f, 13.3f, 0.71f, 0.0f, 3 };
-                    clean[4] = { 11934.0f, -0.1f, 0.71f, 0.0f, 5 };
+                    tone[0] = { 55.0f, 0.0f, 0.71f, 0.0f, 1 };
+                    tone[1] = { 190.0f, 2.0f, 0.90f, 0.0f, 3 };
+                    tone[2] = { 1500.0f, 0.8f, 0.90f, 0.0f, 3 };
+                    tone[3] = { 4200.0f, 2.0f, 0.85f, 0.0f, 3 };
+                    tone[4] = { 11000.0f, 0.8f, 0.707f, 0.0f, 5 };
+                    clean[0] = { 90.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    clean[1] = { 420.0f, -1.5f, 1.10f, 0.0f, 3 };
+                    clean[2] = { 900.0f, -0.8f, 1.20f, 0.0f, 3 };
+                    clean[3] = { 6500.0f, -0.5f, 1.10f, 0.0f, 3 };
+                    clean[4] = { 11934.0f, 0.0f, 0.71f, 0.0f, 5 };
                     resonance[1] = { 402.0f, -1.9f, 1.08f, 0.0f, 3 };
-                    resonance[2] = { 2553.0f, -1.9f, 0.71f, 0.0f, 3 };
+                    resonance[2] = { 2553.0f, -1.9f, 1.30f, 0.0f, 3 };
                     break;
                 case 2: // Percussion
                     tone[0] = { 111.0f, -18.0f, 0.71f, 0.0f, 0 };
@@ -1311,14 +1317,17 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     resonance[2] = { 1764.0f, -3.1f, 0.71f, 0.0f, 3 };
                     break;
                 case 6: // 808 / Bass
-                    tone[0] = { 26.0f, -18.0f, 0.71f, 0.0f, 0 };
-                    tone[1] = { 37.0f, 0.9f, 0.71f, 0.0f, 3 };
-                    tone[4] = { 7272.0f, -18.0f, 0.71f, 0.0f, 7 };
-                    clean[1] = { 53.0f, 10.3f, 0.71f, 6.0f, 3 };
-                    clean[2] = { 194.0f, 2.9f, 0.71f, 0.0f, 3 };
-                    clean[3] = { 1316.0f, 7.8f, 0.71f, 0.0f, 3 };
-                    resonance[1] = { 236.0f, 2.5f, 0.71f, 0.0f, 3 };
-                    resonance[2] = { 995.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    tone[0] = { 25.0f, 0.0f, 0.71f, 0.0f, 1 };
+                    tone[1] = { 55.0f, 1.8f, 0.85f, 0.0f, 3 };
+                    tone[2] = { 115.0f, 0.8f, 0.90f, 0.0f, 3 };
+                    tone[3] = { 900.0f, 0.6f, 0.80f, 0.0f, 3 };
+                    tone[4] = { 2500.0f, 0.5f, 0.707f, 0.0f, 5 };
+                    clean[0] = { 45.0f, 0.0f, 0.71f, 0.0f, 3 };
+                    clean[1] = { 230.0f, -2.0f, 1.00f, 0.0f, 3 };
+                    clean[2] = { 420.0f, -1.0f, 1.20f, 0.0f, 3 };
+                    clean[3] = { 1300.0f, -0.6f, 1.00f, 0.0f, 3 };
+                    resonance[1] = { 236.0f, -2.5f, 1.10f, 0.0f, 3 };
+                    resonance[2] = { 995.0f, -0.8f, 1.40f, 0.0f, 3 };
                     break;
                 case 7: // Main Melody
                     tone[0] = { 263.0f, -18.0f, 0.71f, 0.0f, 0 };
@@ -1707,9 +1716,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("release", juce::jlimit(20.0f, 250.0f, compRelease[beatRole] * releaseScale[slot]));
             // Transient enhancement is deliberately strongest on snare and
             // restrained on sub-bass to avoid clicks and exaggerated low end.
-            if (beatRole == 1) set("transient", juce::jlimit(0.0f, 1.0f, 0.22f + slot * 0.012f));
-            else if (beatRole == 6) set("transient", juce::jlimit(0.0f, 1.0f, 0.08f + slot * 0.006f));
-            else if (beatRole == 0) set("transient", juce::jlimit(0.0f, 1.0f, 0.26f + slot * 0.012f));
+            if (beatRole == 1) set("transient", juce::jlimit(0.0f, 1.0f, 0.28f + slot * 0.010f));
+            else if (beatRole == 6) set("transient", juce::jlimit(0.0f, 1.0f, 0.10f + slot * 0.004f));
+            else if (beatRole == 0) set("transient", juce::jlimit(0.0f, 1.0f, 0.30f + slot * 0.010f));
             set("drive", juce::jlimit(0.0f, 24.0f, satDrive[beatRole] + driveOffset[slot]));
             set("tone", juce::jlimit(-1.0f, 1.0f, satTone[beatRole] + toneGainOffset[slot] * 0.05f));
             set("satMix", juce::jlimit(0.0f, 1.0f, satMix[beatRole] + mixOffset[slot]));
@@ -1725,10 +1734,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // gentler, slightly offset and less saturated to sit behind the lead.
             const bool layerTwo = role == 2;
             const int vocalRole = layerTwo ? 1 : 0;
-            const float compThreshold[2] { -12.0f, -17.0f };
-            const float compRatio[2] { 3.5f, 3.2f };
-            const float compAttack[2] { 20.0f, 14.0f };
-            const float compRelease[2] { 110.0f, 95.0f };
+            const float compThreshold[2] { -15.0f, -18.0f };
+            const float compRatio[2] { 4.0f, 3.2f };
+            const float compAttack[2] { 16.0f, 14.0f };
+            const float compRelease[2] { 95.0f, 100.0f };
             const float satDrive[2] { 3.0f, 2.5f };
             const float satTone[2] { 0.30f, 0.25f };
             const float satMix[2] { 0.35f, 0.35f };
@@ -1914,7 +1923,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("deEssThreshold", (layerTwo ? -24.0f : -27.6f) + thresholdShift[slot]);
             set("deEssRange", juce::jlimit(0.0f, 24.0f, (layerTwo ? 6.0f : 13.9f) + (slot == 1 ? -1.0f : (slot == 4 ? 1.0f : 0.0f))));
             set("inputGain", 0.0f);
-            set("utilityGain", layerTwo ? 0.0f : 0.5f);
+            set("utilityGain", layerTwo ? 0.3f : 1.2f);
             set("ceiling", -1.0f); set("limitRelease", 250.0f);
             set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
         }

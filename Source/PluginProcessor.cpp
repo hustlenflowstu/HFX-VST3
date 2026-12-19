@@ -1253,18 +1253,31 @@ bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
     if (!restored.isValid())
         return false;
 
-    // Preserve all role snapshots while replacing the active parameter state.
-    for (int i = 0; i < 24; ++i)
+    // Restore parameter values in-place. Replacing the complete APVTS ValueTree
+    // while an editor is open can invalidate host/UI attachment relationships.
+    // Keep the live tree and all SliderAttachments stable; update only parameter
+    // objects belonging to this role snapshot.
+    auto restoreParameterNodes = [this](auto&& self, const juce::ValueTree& node) -> void
     {
-        const auto snapshotKey = "hfxRoleSnapshot" + juce::String(i);
-        const auto presetKey = "hfxRolePreset" + juce::String(i);
-        const auto snapshotValue = apvts.state.getProperty(snapshotKey);
-        const auto presetValue = apvts.state.getProperty(presetKey);
-        if (!snapshotValue.isVoid()) restored.setProperty(snapshotKey, snapshotValue, nullptr);
-        if (!presetValue.isVoid()) restored.setProperty(presetKey, presetValue, nullptr);
-    }
-
-    apvts.replaceState(restored);
+        if (node.hasProperty("id") && node.hasProperty("value"))
+        {
+            const auto parameterId = node.getProperty("id").toString();
+            // Mode and role are selected by the UI and must not be rolled back
+            // by a saved role's parameter snapshot.
+            if (parameterId != "trackMode" && parameterId != "stemRole")
+            {
+                if (auto* parameter = apvts.getParameter(parameterId))
+                {
+                    const float plainValue = (float)node.getProperty("value");
+                    if (std::isfinite(plainValue))
+                        parameter->setValueNotifyingHost(parameter->convertTo0to1(plainValue));
+                }
+            }
+        }
+        for (int child = 0; child < node.getNumChildren(); ++child)
+            self(self, node.getChild(child));
+    };
+    restoreParameterNodes(restoreParameterNodes, restored);
     return true;
 }
 
