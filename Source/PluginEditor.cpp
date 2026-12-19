@@ -1047,17 +1047,48 @@ void HFXAudioProcessorEditor::applyPreset(int id)
         auto writeModule = [&](int module, const BandAnchor bands[5], float freqScale,
                                float gainOffset, float qScale, bool subtractiveOnly)
         {
+            // Professional variation policy: each module keeps its own job.
+            // Broad Tone Shape may receive small tonal/frequency variations;
+            // Static Clean varies only the depth of existing cuts; Spike Clean
+            // and Resonance retain their exact narrow frequencies/Q; Tonal Ctrl
+            // varies only active bell gain; Vocal Dynamic remains guide-locked.
             for (int b = 0; b < 5; ++b)
             {
                 const auto& a = bands[b];
-                const float f = juce::jlimit(20.0f, 20000.0f, a.hz * (b == 0 ? 1.0f : freqScale));
+                const bool bell = (a.type == 3 || a.type == 4);
+                float moduleFreqScale = 1.0f;
+                float moduleGainOffset = 0.0f;
+                float moduleQScale = 1.0f;
+
+                if (module == 0) // Tone Shape: restrained broad tonal variations.
+                {
+                    moduleFreqScale = bell ? freqScale : 1.0f;
+                    moduleGainOffset = bell ? gainOffset : 0.0f;
+                    moduleQScale = bell ? qScale : 1.0f;
+                }
+                else if (module == 1) // Static Clean: preserve centers and Q; vary cut depth only.
+                {
+                    moduleGainOffset = (a.gain < 0.0f) ? gainOffset : 0.0f;
+                }
+                else if (module == 2 || module == 5) // Spike Clean / Resonance: protect narrow targets.
+                {
+                    moduleGainOffset = (a.gain < 0.0f) ? gainOffset * 0.20f : 0.0f;
+                }
+                else if (module == 3) // Tonal Control: small gain-only finishing variations.
+                {
+                    moduleGainOffset = bell ? gainOffset * 0.50f : 0.0f;
+                }
+                // module 4 (Vocal Dynamic) intentionally remains fully guide-locked.
+
+                const float f = juce::jlimit(20.0f, 20000.0f, a.hz * moduleFreqScale);
                 float g = a.gain;
                 if (b > 0 && a.gain != 0.0f)
                 {
-                    g += gainOffset;
-                    if (subtractiveOnly && a.gain < 0.0f) g = juce::jmin(0.0f, g);
+                    g += moduleGainOffset;
+                    if (subtractiveOnly && a.gain < 0.0f)
+                        g = juce::jmin(0.0f, g);
                 }
-                const float q = juce::jlimit(0.2f, 8.0f, a.q * qScale);
+                const float q = juce::jlimit(0.2f, 8.0f, a.q * moduleQScale);
                 const juce::String prefix = "proEq" + juce::String(module) + "Band" + juce::String(b);
                 set(prefix + "Freq", f);
                 set(prefix + "Gain", juce::jlimit(-18.0f, 18.0f, g));

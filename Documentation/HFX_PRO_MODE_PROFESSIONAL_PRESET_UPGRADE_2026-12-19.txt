@@ -1,0 +1,68 @@
+HFX PRO MODE — PROFESSIONAL PRESET QUALITY UPGRADE
+Date: 2026-12-19
+
+Scope
+-----
+- Vocal Pro: Main Vocal and Vocal Layer 2, all ten voicings each.
+- Beat Pro: Kick, Snare, Percussion, Closed Hat, Open Hat, EFX,
+  808/Bass, Main Melody, Melody Layer 2 and Melody Layer 3,
+  all ten voicings per role.
+- Normal Mode preset code path is not modified.
+
+Audit findings
+--------------
+The prior Pro preset writer applied one global frequency multiplier and Q
+multiplier to every EQ module. This could move low/high-pass and shelf points,
+and could shift narrow Spike Clean / Resonance targets between voicings.
+It also applied gain offsets too broadly to modules with distinct purposes.
+
+Changes
+-------
+1. Tone Shape:
+   - Small, controlled frequency/gain/Q variations apply only to bell/peak
+     bands.
+   - High-pass, low-pass and shelf filter frequencies, gains and Q stay fixed
+     to their guide anchors.
+
+2. Static Clean:
+   - Frequency centers and Q remain fixed.
+   - Variations affect only the depth of existing negative-gain corrective
+     bands. Positive guide values remain intact.
+
+3. Spike Clean and Beat Resonance:
+   - Narrow frequency centers and Q remain fixed across voicings.
+   - Only a very small depth variation is permitted for existing cuts.
+   - Positive guide values remain intact.
+
+4. Tonal Control:
+   - Only active bell/peak gain receives a small finishing variation.
+   - Frequency and Q remain fixed.
+
+5. Vocal Dynamic:
+   - All five bands remain guide-locked across the ten voicings.
+   - Existing user-specified Band 5 corrections remain applied after the
+     preset variation stage, including the High Shelf type on Band 5.
+
+6. Dynamics and saturation:
+   - Existing role-specific compressor, saturation, pan and width anchors and
+     controlled preset character offsets are retained.
+
+Guide and targeted corrections
+-------------------------------
+The role-specific guide tables and user-requested targeted corrections are
+preserved. The first voicing remains the guide anchor. The other nine remain
+deterministic voicings, now with module-aware variation rules.
+
+Architecture
+------------
+- Dedicated Pro EQ parameter banks remain in use.
+- Pro EQ stages remain serial and role-specific.
+- Existing Normal Mode branch and UI are not changed.
+
+Validation
+----------
+- Source-level patch applied to the latest uploaded project.
+- Automated checks confirm the revised writer exists once, all module branches
+  are present, and the archive passes ZIP CRC/integrity validation.
+- This is not a JUCE compilation or audio-quality certification. A Windows
+  JUCE build and listening tests in Ableton are still required.
