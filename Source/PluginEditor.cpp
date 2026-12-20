@@ -1682,7 +1682,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // existing narrower 40% treatment; other roles retain variation.
             const bool forceFullWidth = (beatRole == 0 || beatRole == 2
                 || beatRole == 3 || beatRole == 4);
-            const float presetWidth = forceFullWidth ? 1.0f
+            float presetWidth = forceFullWidth ? 1.0f
                 : roleWidth[beatRole] + (slot == 1 ? -0.04f : (slot == 4 ? 0.04f : 0.0f));
             // Snare Pro is intentionally narrower: fixed 40% stereo width
             // across every Snare Pro preset, independent of preset variation.
