@@ -645,16 +645,21 @@ void HFXAudioProcessorEditor::saveCurrentRoleState()
 
 void HFXAudioProcessorEditor::restoreCurrentRoleState()
 {
-    // UI-only by design. The host restores the active APVTS parameter state.
-    // Replaying a role snapshot here caused many sequential parameter writes
-    // while audio was running, which could expose partially restored profiles.
-    // A role's preset must be explicitly selected to apply its parameter bank.
-    presetBox.setSelectedId(0, juce::dontSendNotification);
-    if (stemRole.getSelectedId() > 0)
+    // The host restores the APVTS parameter bank. Restore only the visible
+    // preset selection here; do not re-apply the preset and overwrite user edits.
+    const int savedPresetId = processor.getStoredRolePreset(activeRoleStateKey);
+    const int maximumPresetId = presetBox.getNumItems();
+    if (savedPresetId > 0 && savedPresetId <= maximumPresetId)
+        presetBox.setSelectedId(savedPresetId, juce::dontSendNotification);
+    else
     {
-        const int mode = trackMode.getSelectedId();
-        const bool pro = mode == 3 || mode == 4;
-        presetBox.setTextWhenNothingSelected(stemRole.getText() + (pro ? " PRO PRESETS" : " PRESETS"));
+        presetBox.setSelectedId(0, juce::dontSendNotification);
+        if (stemRole.getSelectedId() > 0)
+        {
+            const int mode = trackMode.getSelectedId();
+            const bool pro = mode == 3 || mode == 4;
+            presetBox.setTextWhenNothingSelected(stemRole.getText() + (pro ? " PRO PRESETS" : " PRESETS"));
+        }
     }
 }
 
@@ -1679,6 +1684,10 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 || beatRole == 3 || beatRole == 4);
             const float presetWidth = forceFullWidth ? 1.0f
                 : roleWidth[beatRole] + (slot == 1 ? -0.04f : (slot == 4 ? 0.04f : 0.0f));
+            // Snare Pro is intentionally narrower: fixed 40% stereo width
+            // across every Snare Pro preset, independent of preset variation.
+            if (proBeat && beatRole == 1)
+                presetWidth = 0.40f;
             set("width", juce::jlimit(0.0f, 2.0f, presetWidth));
             set("leftPan", rolePanL[beatRole]);
             set("rightPan", rolePanR[beatRole]);

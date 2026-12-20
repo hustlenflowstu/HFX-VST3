@@ -1259,6 +1259,13 @@ void HFXAudioProcessor::storeRoleSnapshot(int roleKey, int presetId)
                             juce::jmax(0, presetId), nullptr);
 }
 
+int HFXAudioProcessor::getStoredRolePreset(int roleKey) const noexcept
+{
+    roleKey = juce::jlimit(0, 23, roleKey);
+    return juce::jlimit(0, 1000, (int) apvts.state.getProperty(
+        "hfxRolePreset" + juce::String(roleKey), 0));
+}
+
 bool HFXAudioProcessor::restoreRoleSnapshot(int roleKey)
 {
     roleKey = juce::jlimit(0, 23, roleKey);

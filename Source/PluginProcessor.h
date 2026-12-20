@@ -36,6 +36,7 @@ public:
 
     // Per-role preset and parameter snapshots, persisted with the plugin state.
     void storeRoleSnapshot(int roleKey, int presetId);
+    int getStoredRolePreset(int roleKey) const noexcept;
     bool restoreRoleSnapshot(int roleKey);
     int getRolePresetId(int roleKey) const;
     void setSelectedUiRole(bool beatMode, int roleId);
