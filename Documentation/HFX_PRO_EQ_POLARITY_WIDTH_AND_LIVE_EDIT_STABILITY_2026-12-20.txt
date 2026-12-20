@@ -1,0 +1,38 @@
+HFX PRO EQ / WIDTH / LIVE EDIT STABILITY PATCH
+Date: 2026-12-20
+Base: HFX-VST3-main(20261220-124156).zip
+
+Changes
+-------
+1. Pro EQ live parameter smoothing
+   - Added per-module/per-band smoothing for Frequency, Gain, Q and Dynamic amount.
+   - Smooths coefficient targets across audio blocks to reduce zipper-like/buzzy
+     artifacts while adjusting narrow bands, especially on sustained 808/Bass.
+   - Each band initializes from its first valid parameter values; the six module
+     banks remain independent.
+
+2. Beat Pro stereo width
+   - Kick Pro, Percussion Pro, Closed Hat Pro and Open Hat Pro now force Width
+     to 1.00 (100%) for every preset variation.
+   - Snare Pro retains its existing 0.40 width. EFX, 808/Bass and Melody behavior
+     is unchanged.
+
+3. EQ polarity audit
+   - Audited the Pro bell coefficient formula: positive Gain uses the standard
+     peaking-EQ boost direction; negative Gain uses cut. The EQ graph also maps
+     positive Gain above its 0 dB center line and negative Gain below it.
+   - No blanket sign inversion was introduced because that would reverse the
+     correct behavior for all Pro EQ bands. If the Snare Tone Shape/Resonance
+     controls still sound reversed in the host, capture the exact band Type,
+     Gain value and DAW behavior so that the control-specific mapping can be
+     isolated without breaking other filter shapes.
+
+Validation
+----------
+- Source-level assertions and ZIP integrity checks are performed on this patch.
+- Full CMake configure/build did not complete within the available environment;
+  no Windows/MSVC JUCE build or DAW audio test is claimed.
+- Test in Ableton/your target DAW with Snare Pro Tone Shape and Resonance using
+  a bell band: negative Gain must cut; positive Gain must boost. Test all four
+  requested drum roles across preset variations and sustained 808/Bass while
+  sweeping frequency, Gain and Q.
