@@ -1235,7 +1235,14 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     resonance[3] = { 7689.0f, 0.0f, 0.71f, 0.0f, 3 };
                     break;
                 case 1: // Snare
-                    tone[0] = { 55.0f, -18.0f, 0.71f, 0.0f, 0 };
+                    // Tone Shape is a full five-band musical EQ, not just an
+                    // HPF with four neutral bands. Match Normal Mode behavior:
+                    // negative Gain cuts; positive Gain boosts.
+                    tone[0] = { 55.0f, -18.0f, 0.71f, 0.0f, 0 };  // HPF
+                    tone[1] = { 180.0f, 1.5f, 0.90f, 0.0f, 3 };   // Body
+                    tone[2] = { 450.0f, -2.5f, 1.10f, 0.0f, 3 };  // Boxiness
+                    tone[3] = { 4500.0f, 2.0f, 0.85f, 0.0f, 3 };  // Crack
+                    tone[4] = { 10000.0f, 1.0f, 0.71f, 0.0f, 5 }; // High shelf / air
                     clean[0] = { 79.0f, 0.0f, 0.71f, 0.0f, 3 };
                     clean[1] = { 158.0f, 10.0f, 0.68f, 0.0f, 3 };
                     clean[2] = { 791.0f, 2.8f, 0.71f, 0.0f, 3 };
