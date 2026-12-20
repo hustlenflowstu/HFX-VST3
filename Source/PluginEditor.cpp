@@ -648,8 +648,10 @@ void HFXAudioProcessorEditor::restoreCurrentRoleState()
     // The host restores the APVTS parameter bank. Restore only the visible
     // preset selection here; do not re-apply the preset and overwrite user edits.
     const int savedPresetId = processor.getStoredRolePreset(activeRoleStateKey);
-    const int maximumPresetId = presetBox.getNumItems();
-    if (savedPresetId > 0 && savedPresetId <= maximumPresetId)
+    // ComboBox item IDs are not always 1..itemCount. Beat categories and
+    // Vocal Layer 2 use global preset IDs (11..100 / 11..20), so comparing
+    // the ID with getNumItems() incorrectly blanked many restored titles.
+    if (savedPresetId > 0 && presetBox.indexOfItemId(savedPresetId) >= 0)
         presetBox.setSelectedId(savedPresetId, juce::dontSendNotification);
     else
     {
@@ -1318,11 +1320,13 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     { 4369.0f, -18.0f, 0.710f, 0.0f, 7 },
                 },
                 {
-                    { 55.0f, -18.0f, 0.710f, 0.0f, 0 },
-                    { 983.0f, 0.0f, 0.710f, 0.0f, 3 },
-                    { 1002.0f, 0.0f, 0.710f, 0.0f, 3 },
+                    // Snare Pro Tone Shape now follows the Normal Beat EQ guide:
+                    // HPF, low-shelf cut, three musical bell/air bands.
+                    { 33.0f, -18.0f, 0.710f, 0.0f, 0 },
+                    { 44.0f, -17.9f, 0.710f, 0.0f, 2 },
+                    { 995.0f, 0.0f, 0.710f, 0.0f, 3 },
                     { 4885.0f, 0.0f, 0.710f, 0.0f, 3 },
-                    { 19314.0f, -18.0f, 0.710f, 0.0f, 7 },
+                    { 12018.0f, 0.0f, 0.710f, 0.0f, 5 },
                 },
                 {
                     { 111.0f, -18.0f, 0.710f, 0.0f, 0 },
@@ -1559,12 +1563,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 set("proEq1Band2Q", 1.10f);
                 set("transient", juce::jlimit(0.0f, 1.0f, 0.24f + slot * 0.02f));
             }
-            else if (beatRole == 1) // Snare: body plus crack, avoid harsh upper-mid buildup.
+            else if (beatRole == 1) // Snare: Tone Shape remains identical to the Normal EQ guide.
             {
-                set("proEq0Band1Freq", 190.0f);
-                set("proEq0Band1Gain", 1.0f + slotTone * 0.35f);
-                set("proEq0Band2Freq", 220.0f);
-                set("proEq0Band2Gain", 1.0f + characterBody[slot] * 0.12f);
+                // Do not overwrite the Tone Shape guide anchors here. The old
+                // 190/220 Hz overrides fought the HPF/low-shelf guide and made
+                // the module behave unlike the Normal Beat EQ.
                 set("proEq1Band2Freq", 700.0f);
                 set("proEq1Band2Gain", -1.0f - std::abs(characterFocus[slot]) * 0.08f);
                 set("proEq1Band2Q", 1.10f);
