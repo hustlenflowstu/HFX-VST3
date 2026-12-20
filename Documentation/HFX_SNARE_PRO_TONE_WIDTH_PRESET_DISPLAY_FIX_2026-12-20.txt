@@ -1,0 +1,25 @@
+HFX Snare Pro / Preset Selection Persistence Fix — 2026-12-20
+
+Changes:
+1. Snare Pro preset application now forces the shared Width parameter to 0.40
+   (40%) for all Snare Pro preset choices. Other Beat Pro roles retain their
+   existing width behavior.
+2. The selected preset ID is now restored into the preset ComboBox from the
+   role-specific hfxRolePresetN value stored in APVTS state. This applies to
+   Normal and Pro modes and to each saved role independently.
+3. On editor reopen, only the displayed selection is restored. The preset is
+   NOT re-applied, so the host-restored APVTS values and any later manual
+   parameter edits are not overwritten.
+
+Snare Pro Tone Shape:
+- Confirmed the Beat Pro UI tab map routes Tone Shape to Pro EQ module 0.
+- Confirmed Beat Pro DSP processes module 0 in the Tone Shape -> Static Clean
+  -> Resonance chain, including Snare role.
+- No blind polarity inversion was introduced because the shared biquad bell
+  implementation already follows positive gain = boost and negative gain = cut.
+- Requires in-host validation against the reported Snare Pro behavior before
+  marking this issue resolved.
+
+Validation:
+- Source-level changes applied.
+- CMake/JUCE build and DAW audio validation have not been run in this environment.
