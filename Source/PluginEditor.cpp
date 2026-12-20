@@ -1672,7 +1672,14 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("drive", juce::jlimit(0.0f, 24.0f, satDrive[beatRole] + driveOffset[slot]));
             set("tone", juce::jlimit(-1.0f, 1.0f, satTone[beatRole] + toneGainOffset[slot] * 0.05f));
             set("satMix", juce::jlimit(0.0f, 1.0f, satMix[beatRole] + mixOffset[slot]));
-            set("width", juce::jlimit(0.0f, 2.0f, roleWidth[beatRole] + (slot == 1 ? -0.04f : (slot == 4 ? 0.04f : 0.0f))));
+            // Kick, Percussion, Closed Hat and Open Hat Pro presets must retain
+            // the requested 100% width in every variation. Snare keeps its
+            // existing narrower 40% treatment; other roles retain variation.
+            const bool forceFullWidth = (beatRole == 0 || beatRole == 2
+                || beatRole == 3 || beatRole == 4);
+            const float presetWidth = forceFullWidth ? 1.0f
+                : roleWidth[beatRole] + (slot == 1 ? -0.04f : (slot == 4 ? 0.04f : 0.0f));
+            set("width", juce::jlimit(0.0f, 2.0f, presetWidth));
             set("leftPan", rolePanL[beatRole]);
             set("rightPan", rolePanR[beatRole]);
             set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);

@@ -377,13 +377,35 @@ void HFXAudioProcessor::updateParameters()
                 const float rawQ = pProEqQ[m][b]->load(std::memory_order_relaxed);
                 const float rawGain = pProEqGain[m][b]->load(std::memory_order_relaxed);
                 const float rawDynamic = pProEqDynamic[m][b]->load(std::memory_order_relaxed);
-                const float freq = juce::jlimit(20.0f, (float)sampleRateHz * 0.45f,
+                const float targetFreq = juce::jlimit(20.0f, (float)sampleRateHz * 0.45f,
                     std::isfinite(rawFreq) ? rawFreq : 1000.0f);
-                const float q = juce::jlimit(0.2f, 8.0f, std::isfinite(rawQ) ? rawQ : 0.707f);
-                const float baseGain = juce::jlimit(-18.0f, 18.0f,
+                const float targetQ = juce::jlimit(0.2f, 8.0f, std::isfinite(rawQ) ? rawQ : 0.707f);
+                const float targetGain = juce::jlimit(-18.0f, 18.0f,
                     std::isfinite(rawGain) ? rawGain : 0.0f);
-                const float dynamicDb = juce::jlimit(0.0f, 12.0f,
-                    std::isfinite(rawDynamic) ? rawDynamic : 0.0f)
+                const float targetDynamic = juce::jlimit(0.0f, 12.0f,
+                    std::isfinite(rawDynamic) ? rawDynamic : 0.0f);
+                // Smooth parameter movement across audio blocks. This is especially
+                // important for narrow, high-Q cuts on sustained 808/Bass material.
+                constexpr float proEqSmoothing = 0.20f;
+                if (!proEqSmoothInitialised[m][b])
+                {
+                    proEqSmoothFreq[m][b] = targetFreq;
+                    proEqSmoothQ[m][b] = targetQ;
+                    proEqSmoothGain[m][b] = targetGain;
+                    proEqSmoothDynamic[m][b] = targetDynamic;
+                    proEqSmoothInitialised[m][b] = true;
+                }
+                else
+                {
+                    proEqSmoothFreq[m][b] += proEqSmoothing * (targetFreq - proEqSmoothFreq[m][b]);
+                    proEqSmoothQ[m][b] += proEqSmoothing * (targetQ - proEqSmoothQ[m][b]);
+                    proEqSmoothGain[m][b] += proEqSmoothing * (targetGain - proEqSmoothGain[m][b]);
+                    proEqSmoothDynamic[m][b] += proEqSmoothing * (targetDynamic - proEqSmoothDynamic[m][b]);
+                }
+                const float freq = proEqSmoothFreq[m][b];
+                const float q = proEqSmoothQ[m][b];
+                const float baseGain = proEqSmoothGain[m][b];
+                const float dynamicDb = proEqSmoothDynamic[m][b]
                     * eqDynamicDetector.load(std::memory_order_relaxed);
                 const int storedType = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
                 // A conventional notch has no gain control. In Pro EQ, map the

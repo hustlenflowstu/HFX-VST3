@@ -110,6 +110,12 @@ private:
     std::array<std::array<std::atomic<float>*, 5>, 6> pProEqQ {};
     std::array<std::array<std::atomic<float>*, 5>, 6> pProEqDynamic {};
     std::array<std::array<std::atomic<float>*, 5>, 6> pProEqType {};
+    // Smooth live Pro EQ edits so rapid knob/automation changes do not jump biquad coefficients.
+    std::array<std::array<float, 5>, 6> proEqSmoothFreq {};
+    std::array<std::array<float, 5>, 6> proEqSmoothGain {};
+    std::array<std::array<float, 5>, 6> proEqSmoothQ {};
+    std::array<std::array<float, 5>, 6> proEqSmoothDynamic {};
+    std::array<std::array<bool, 5>, 6> proEqSmoothInitialised {};
     std::array<Biquad, 2> eqSoloFilters;
     std::array<Biquad, 2> drumDampFilters;
     std::array<Biquad, 2> drumBoomFilters;
