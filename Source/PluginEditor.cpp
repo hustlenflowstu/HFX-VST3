@@ -1715,6 +1715,39 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("rightPan", rolePanR[beatRole]);
             set("inputGain", 0.0f); set("utilityGain", 0.0f); set("ceiling", -1.0f); set("limitRelease", 250.0f);
             set("drumDrive", 0.0f); set("drumBoom", 0.0f); set("drumDamp", 9200.0f);
+
+            // User-approved SNARE PRO FIX reference: apply exact values LAST so
+            // preset-slot variation and generic role shaping cannot overwrite
+            // them. Only the specifically requested EQ bands are touched.
+            if (proBeat && beatRole == 1)
+            {
+                // Tone Shape: Band 1 only. Preserve Bands 2, 3, 4 and 5.
+                setBeatProBand(0, 1, 55.0f, -18.0f, 0.71f, 0.0f);
+
+                // Static Clean: Bands 2 and 4 only. Preserve Bands 1, 3 and 5.
+                setBeatProBand(1, 2, 250.0f, 12.3f, 0.71f, 0.0f);
+                setBeatProBand(1, 4, 5024.0f, 8.3f, 0.71f, 0.0f);
+
+                // Resonance: Bands 3 and 4 only. Preserve Bands 1, 2 and 5.
+                setBeatProBand(5, 3, 531.0f, -1.1f, 0.71f, 0.0f);
+                setBeatProBand(5, 4, 2449.0f, -1.2f, 0.71f, 0.0f);
+
+                // Compressor reference.
+                set("threshold", -6.0f);
+                set("ratio", 4.0f);
+                set("attack", 15.0f);
+                set("release", 100.0f);
+
+                // Saturator reference.
+                set("drive", 7.0f);
+                set("tone", 0.20f);
+                set("satMix", 0.67f);
+
+                // Pan & Width reference.
+                set("width", 0.40f);
+                set("leftPan", 0.0f);
+                set("rightPan", 0.0f);
+            }
         }
         else
         {
