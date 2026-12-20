@@ -1,0 +1,21 @@
+HFX Snare Pro Tone Shape fix
+============================
+
+Snare Pro Tone Shape is Beat Pro module 0 (proEq0), selected by activeTab 1.
+Its previous guide configured only Band 1 as an HPF and left Bands 2-5 neutral,
+so the preset did not provide a useful five-band tone curve.
+
+The Snare guide now has:
+- Band 1: 55 Hz high-pass
+- Band 2: 180 Hz, +1.5 dB body
+- Band 3: 450 Hz, -2.5 dB boxiness cut
+- Band 4: 4.5 kHz, +2.0 dB crack
+- Band 5: 10 kHz, +1.0 dB high shelf
+
+The DSP's biquad gain conversion remains conventional:
+A = 10^(gainDb / 40). Positive gain boosts; negative gain cuts.
+No global polarity reversal was made because that would break other EQ modules.
+Beat Pro Tone Shape GUI attachment maps FREQ/GAIN/Q/DYNAMIC to proEq0BandN.
+
+Validation performed: source mapping inspection and ZIP integrity check.
+A Windows JUCE build and in-DAW audio test are still required.
