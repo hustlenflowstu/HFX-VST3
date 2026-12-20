@@ -386,7 +386,7 @@ void HFXAudioProcessor::updateParameters()
                     std::isfinite(rawDynamic) ? rawDynamic : 0.0f);
                 // Smooth parameter movement across audio blocks. This is especially
                 // important for narrow, high-Q cuts on sustained 808/Bass material.
-                constexpr float proEqSmoothing = 0.20f;
+                constexpr float proEqSmoothing = 0.08f;
                 if (!proEqSmoothInitialised[m][b])
                 {
                     proEqSmoothFreq[m][b] = targetFreq;

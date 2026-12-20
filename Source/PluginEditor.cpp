@@ -1238,15 +1238,19 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     // Tone Shape is a full five-band musical EQ, not just an
                     // HPF with four neutral bands. Match Normal Mode behavior:
                     // negative Gain cuts; positive Gain boosts.
-                    tone[0] = { 55.0f, -18.0f, 0.71f, 0.0f, 0 };  // HPF
-                    tone[1] = { 180.0f, 1.5f, 0.90f, 0.0f, 3 };   // Body
-                    tone[2] = { 450.0f, -2.5f, 1.10f, 0.0f, 3 };  // Boxiness
+                    // Preserve the snare's fundamental/body: use a gentle 12 dB/oct
+                    // low cut below the useful range and a restrained low shelf.
+                    // The previous 48 dB/oct @55 Hz plus -17.9 dB shelf at 44 Hz
+                    // removed too much low-end energy when users boosted nearby bands.
+                    tone[0] = { 30.0f, -18.0f, 0.71f, 0.0f, 1 };  // Gentle 12 dB/oct HPF
+                    tone[1] = { 65.0f, -2.5f, 0.90f, 0.0f, 2 };   // Gentle low-shelf trim
+                    tone[2] = { 450.0f, -1.5f, 1.10f, 0.0f, 3 };  // Controlled boxiness
                     tone[3] = { 4500.0f, 2.0f, 0.85f, 0.0f, 3 };  // Crack
                     tone[4] = { 10000.0f, 1.0f, 0.71f, 0.0f, 5 }; // High shelf / air
                     clean[0] = { 79.0f, 0.0f, 0.71f, 0.0f, 3 };
-                    clean[1] = { 158.0f, 10.0f, 0.68f, 0.0f, 3 };
-                    clean[2] = { 791.0f, 2.8f, 0.71f, 0.0f, 3 };
-                    clean[3] = { 4989.0f, 13.3f, 0.71f, 0.0f, 3 };
+                    clean[1] = { 158.0f, 3.0f, 0.68f, 0.0f, 3 };
+                    clean[2] = { 791.0f, 1.5f, 0.71f, 0.0f, 3 };
+                    clean[3] = { 4989.0f, 6.8f, 0.71f, 0.0f, 3 }; // Requested Band 4 gain
                     clean[4] = { 11934.0f, -0.1f, 0.71f, 0.0f, 5 };
                     resonance[1] = { 402.0f, -1.9f, 1.08f, 0.0f, 3 };
                     resonance[2] = { 2553.0f, -1.9f, 0.71f, 0.0f, 3 };
