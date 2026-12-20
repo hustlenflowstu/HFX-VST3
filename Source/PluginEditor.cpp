@@ -1821,6 +1821,62 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     set("satMix", 0.35f);
                 }
             }
+
+            // Distinct audible voicings for the three core drum/bass roles.
+            // Slot 0 remains the exact guide reference. Slots 1-9 add restrained,
+            // musical differences so users can hear and choose the character.
+            if (proBeat && (beatRole == 0 || beatRole == 1 || beatRole == 6))
+            {
+                const int s = juce::jlimit(0, 9, slot);
+                if (s > 0)
+                {
+                    if (beatRole == 0) // Kick: sub, punch, tight, round, attack, clean, deep, dry, club.
+                    {
+                        const float lowGain[10]  { 0.0f, -1.8f, 0.8f, 1.5f, -0.8f, 0.3f, 1.2f, -1.0f, 2.0f, 0.0f };
+                        const float punchGain[10]{ 0.0f,  1.8f, 0.2f, 0.8f,  2.2f, 0.0f, 0.6f, -0.8f, 1.4f, 0.5f };
+                        const float lowFreq[10]  { 0.0f,  4.0f,-5.0f, 3.0f,  0.0f,-2.0f, 5.0f,-3.0f, 2.0f, 0.0f };
+                        const float atk[10]      { 0.0f, -2.0f, 3.0f, 4.0f, -5.0f, 1.0f, 0.0f, 5.0f,-3.0f, 0.0f };
+                        const float drive[10]    { 0.0f,  1.0f,-1.5f,-0.5f, 2.0f,-1.0f, 0.5f,-2.0f, 2.5f, 0.0f };
+                        set("proEq1Band2Gain", 12.9f + lowGain[s]);
+                        set("proEq1Band2Freq", juce::jlimit(30.0f, 100.0f, 39.0f + lowFreq[s]));
+                        set("proEq0Band3Gain", 0.6f + punchGain[s]);
+                        set("proEq0Band3Freq", juce::jlimit(70.0f, 180.0f, 103.0f + lowFreq[s] * 2.0f));
+                        set("attack", juce::jlimit(1.0f, 60.0f, 15.0f + atk[s]));
+                        set("transient", juce::jlimit(0.0f, 1.0f, 0.26f + (float)s * 0.035f));
+                        set("drive", juce::jlimit(0.0f, 24.0f, 10.0f + drive[s]));
+                        set("satMix", juce::jlimit(0.0f, 1.0f, 1.0f - (s == 3 ? 0.20f : (s == 7 ? 0.35f : 0.0f))));
+                    }
+                    else if (beatRole == 1) // Snare: crack, body, tight snap, warm, bright, dense, dry, smooth.
+                    {
+                        const float body[10]    { 0.0f, -1.5f, 2.0f, -0.5f, 0.0f, 1.2f, -1.0f, 0.5f, -0.8f, 0.0f };
+                        const float crack[10]   { 0.0f,  1.0f,-0.5f, 0.0f, 2.0f, 0.8f,-1.0f, 0.5f,-0.5f, 0.0f };
+                        const float res3[10]    { 0.0f, -0.3f, 0.4f,-0.2f, 0.0f,-0.5f, 0.2f,-0.1f, 0.3f, 0.0f };
+                        const float atk[10]     { 0.0f, -2.0f, 1.0f, 3.0f,-3.0f, 0.0f, 4.0f,-1.0f, 2.0f, 0.0f };
+                        const float drive[10]   { 0.0f, -1.0f, 0.5f,-0.5f, 1.5f, 1.0f,-1.5f,-0.5f, 0.8f, 0.0f };
+                        set("proEq1Band2Gain", 12.4f + body[s]);
+                        set("proEq1Band4Gain", 7.9f + crack[s]);
+                        set("proEq5Band3Gain", -1.2f + res3[s]);
+                        set("attack", juce::jlimit(1.0f, 60.0f, 15.0f + atk[s]));
+                        set("transient", juce::jlimit(0.0f, 1.0f, 0.22f + (float)s * 0.025f));
+                        set("drive", juce::jlimit(0.0f, 24.0f, 7.0f + drive[s]));
+                        set("satMix", juce::jlimit(0.0f, 1.0f, 1.0f - (s == 6 ? 0.30f : (s == 8 ? 0.15f : 0.0f))));
+                    }
+                    else // 808/Bass: clean sub, harmonics, punch, sustain, growl, mono, deep, drill, dense.
+                    {
+                        const float subGain[10]  { 0.0f, -1.5f, 0.5f, 1.0f, -0.5f, 0.0f, 2.0f, -1.0f, 0.8f, 0.0f };
+                        const float harmGain[10] { 0.0f,  2.0f, 4.0f, 0.5f,  3.5f,-1.0f, 1.0f, 2.5f, 4.5f, 0.0f };
+                        const float harmFreq[10] { 0.0f, 150.0f,220.0f,-80.0f,300.0f,-120.0f,80.0f,180.0f,400.0f,0.0f };
+                        const float drive[10]   { 0.0f, -0.8f, 2.0f,-1.0f, 3.0f,-1.5f, 0.5f, 1.5f, 3.5f,0.0f };
+                        const float mix[10]     { 0.0f, -0.10f,0.15f,-0.10f,0.20f,-0.15f,0.0f,0.10f,0.20f,0.0f };
+                        set("proEq1Band2Gain", 12.9f + subGain[s]);
+                        set("proEq1Band3Gain", 2.0f + harmGain[s]);
+                        set("proEq1Band4Freq", juce::jlimit(250.0f, 1200.0f, 513.0f + harmFreq[s]));
+                        set("drive", juce::jlimit(0.0f, 24.0f, 3.0f + drive[s]));
+                        set("satMix", juce::jlimit(0.0f, 1.0f, 0.35f + mix[s]));
+                        set("transient", juce::jlimit(0.0f, 1.0f, 0.08f + (float)s * 0.012f));
+                    }
+                }
+            }
         }
         else
         {
