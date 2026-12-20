@@ -1649,13 +1649,14 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Beat Pro voicings (no variation offsets).
             auto setBeatProBand = [&](int module, int band, float hz, float gainDb,
-                                      float q, float dynamicDb)
+                                      float q, float dynamicDb, int filterType = -1)
             {
                 const auto prefix = "proEq" + juce::String(module) + "Band" + juce::String(band);
                 set(prefix + "Freq", hz);
                 set(prefix + "Gain", gainDb);
                 if (q >= 0.0f) set(prefix + "Q", q);
                 if (dynamicDb >= 0.0f) set(prefix + "Dynamic", dynamicDb);
+                if (filterType >= 0) set(prefix + "Type", (float)filterType);
             };
             switch (beatRole)
             {
@@ -1754,6 +1755,71 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 set("width", 0.40f);
                 set("leftPan", 0.0f);
                 set("rightPan", 0.0f);
+            }
+
+            // KICK PRO + 808/BASS PRO FIX GUIDE.
+            // Apply the supplied reference values last, after all generic role
+            // and preset-slot shaping, so every preset slot matches the guide.
+            // Only Kick (role 0) and 808/Bass (role 6) are affected.
+            if (proBeat && (beatRole == 0 || beatRole == 6))
+            {
+                const bool kickRole = (beatRole == 0);
+                if (kickRole)
+                {
+                    // KICK PRO — Tone Shape (Band 1 HPF, Band 5 high-cut).
+                    setBeatProBand(0, 1, 30.0f, -18.0f, 0.71f, 0.0f, 0);
+                    setBeatProBand(0, 2, 30.0f, 15.9f, 0.20f, 0.0f, 3);
+                    setBeatProBand(0, 3, 103.0f, 0.6f, 0.71f, 0.0f, 3);
+                    setBeatProBand(0, 4, 315.0f, -0.7f, 0.71f, 0.0f, 3);
+                    setBeatProBand(0, 5, 2332.0f, -18.0f, 0.71f, 0.0f, 7);
+
+                    // KICK PRO — Static Clean.
+                    setBeatProBand(1, 1, 24.0f, 0.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(1, 2, 39.0f, 12.9f, 0.42f, 0.0f, 3);
+                    setBeatProBand(1, 3, 317.0f, -0.1f, 1.10f, 0.0f, 3);
+                    setBeatProBand(1, 4, 1219.0f, 0.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(1, 5, 12358.0f, 0.0f, 0.71f, 0.0f, 3);
+
+                    // KICK PRO — Resonance.
+                    setBeatProBand(5, 1, 59.0f, -0.1f, 0.65f, 0.0f, 3);
+                    setBeatProBand(5, 2, 149.0f, -2.6f, 0.99f, 0.0f, 3);
+                    setBeatProBand(5, 3, 405.0f, -2.1f, 1.64f, 0.0f, 3);
+                    setBeatProBand(5, 4, 1262.0f, -12.9f, 0.65f, 0.0f, 3);
+                    setBeatProBand(5, 5, 11769.0f, 0.0f, 0.65f, 0.0f, 3);
+
+                    // KICK PRO — Saturator.
+                    set("drive", 10.0f);
+                    set("tone", 0.0f);
+                    set("satMix", 1.0f);
+                }
+                else
+                {
+                    // 808/BASS PRO — Tone Shape (Band 1 HPF, Band 5 high-cut).
+                    setBeatProBand(0, 1, 35.0f, -18.0f, 0.96f, 0.0f, 0);
+                    setBeatProBand(0, 2, 77.0f, -1.1f, 0.20f, 0.0f, 3);
+                    setBeatProBand(0, 3, 578.0f, 0.1f, 0.71f, 0.0f, 3);
+                    setBeatProBand(0, 4, 5349.0f, 0.1f, 1.33f, 0.0f, 3);
+                    setBeatProBand(0, 5, 12976.0f, -18.0f, 0.71f, 0.0f, 7);
+
+                    // 808/BASS PRO — Static Clean.
+                    setBeatProBand(1, 1, 40.0f, 0.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(1, 2, 62.0f, 12.9f, 0.71f, 4.2f, 3);
+                    setBeatProBand(1, 3, 254.0f, 2.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(1, 4, 513.0f, 4.9f, 0.71f, 0.0f, 3);
+                    setBeatProBand(1, 5, 11934.0f, 0.0f, 0.71f, 0.0f, 3);
+
+                    // 808/BASS PRO — Resonance.
+                    setBeatProBand(5, 1, 79.0f, 0.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(5, 2, 250.0f, 0.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(5, 3, 995.0f, 0.0f, 0.71f, 0.0f, 3);
+                    setBeatProBand(5, 4, 6237.0f, -13.5f, 1.24f, 0.0f, 3);
+                    setBeatProBand(5, 5, 12102.0f, -0.1f, 0.71f, 0.0f, 3);
+
+                    // 808/BASS PRO — Saturator.
+                    set("drive", 3.0f);
+                    set("tone", 0.0f);
+                    set("satMix", 0.35f);
+                }
             }
         }
         else
