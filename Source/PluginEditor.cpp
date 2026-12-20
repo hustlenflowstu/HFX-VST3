@@ -1724,13 +1724,20 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 // Tone Shape: Band 1 only. Preserve Bands 2, 3, 4 and 5.
                 setBeatProBand(0, 1, 55.0f, -18.0f, 0.71f, 0.0f);
 
-                // Static Clean: Bands 2 and 4 only. Preserve Bands 1, 3 and 5.
-                setBeatProBand(1, 2, 250.0f, 12.3f, 0.71f, 0.0f);
-                setBeatProBand(1, 4, 5024.0f, 8.3f, 0.71f, 0.0f);
+                // SNARE PRO FIX 2 — Static Clean: exact five-band reference.
+                // All values are locked across every Snare Pro preset.
+                setBeatProBand(1, 1, 80.0f, 0.0f, 0.71f, 0.0f);
+                setBeatProBand(1, 2, 319.0f, 12.4f, 0.71f, 0.0f);
+                setBeatProBand(1, 3, 1009.0f, 0.0f, 0.68f, 0.0f);
+                setBeatProBand(1, 4, 5024.0f, 7.9f, 0.71f, 0.0f);
+                setBeatProBand(1, 5, 12102.0f, 0.0f, 0.71f, 0.0f);
 
-                // Resonance: Bands 3 and 4 only. Preserve Bands 1, 2 and 5.
-                setBeatProBand(5, 3, 531.0f, -1.1f, 0.71f, 0.0f);
-                setBeatProBand(5, 4, 2449.0f, -1.2f, 0.71f, 0.0f);
+                // SNARE PRO FIX 2 — Resonance: exact five-band reference.
+                setBeatProBand(5, 1, 79.0f, 0.0f, 0.71f, 0.0f);
+                setBeatProBand(5, 2, 241.0f, 0.0f, 0.71f, 0.0f);
+                setBeatProBand(5, 3, 535.0f, -1.2f, 1.08f, 0.0f);
+                setBeatProBand(5, 4, 2432.0f, -1.4f, 0.71f, 0.0f);
+                setBeatProBand(5, 5, 6413.0f, 0.0f, 0.71f, 0.0f);
 
                 // Compressor reference.
                 set("threshold", -6.0f);
@@ -1741,7 +1748,7 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 // Saturator reference.
                 set("drive", 7.0f);
                 set("tone", 0.20f);
-                set("satMix", 0.67f);
+                set("satMix", 1.00f);
 
                 // Pan & Width reference.
                 set("width", 0.40f);
