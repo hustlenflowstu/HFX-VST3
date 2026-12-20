@@ -1327,8 +1327,8 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     { 4369.0f, -18.0f, 0.710f, 0.0f, 7 },
                 },
                 {
-                    // Snare Pro Tone Shape now follows the Normal Beat EQ guide:
-                    // HPF, low-shelf cut, three musical bell/air bands.
+                    // Snare Pro Tone Shape uses the exact same guide values as
+                    // Normal Beat EQ (snareF/snareG/snareQ/snareT).
                     { 33.0f, -18.0f, 0.710f, 0.0f, 0 },
                     { 44.0f, -17.9f, 0.710f, 0.0f, 2 },
                     { 995.0f, 0.0f, 0.710f, 0.0f, 3 },
@@ -1546,10 +1546,18 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             // Make the photographed guide anchor slot 0 exact. Other slots vary
             // tone, cleanup depth and resonance frequency without changing roles.
             const float moduleFreq = freqScale[slot];
-            writeModule(0, tone, moduleFreq, toneGainOffset[slot], qScale[slot], false);
+            // Snare Tone Shape is intentionally byte-for-byte equivalent in
+            // parameter intent to the Normal Beat EQ guide: no preset offsets,
+            // character offsets, frequency scaling or Q scaling may overwrite it.
+            const bool snareRole = (beatRole == 1);
+            writeModule(0, tone,
+                snareRole ? 1.0f : moduleFreq,
+                snareRole ? 0.0f : toneGainOffset[slot],
+                snareRole ? 1.0f : qScale[slot], false);
             writeModule(1, clean, moduleFreq, cleanDepth[slot], qScale[slot], true);
             writeModule(5, resonance, moduleFreq, cleanDepth[slot] * 0.35f, qScale[slot], false);
-            applyProEqCharacter(0, tone, slot);
+            if (!snareRole)
+                applyProEqCharacter(0, tone, slot);
             applyProEqCharacter(1, clean, slot);
             applyProEqCharacter(5, resonance, slot);
 

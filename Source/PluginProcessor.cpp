@@ -408,10 +408,9 @@ void HFXAudioProcessor::updateParameters()
                 const float dynamicDb = proEqSmoothDynamic[m][b]
                     * eqDynamicDetector.load(std::memory_order_relaxed);
                 const int storedType = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
-                // A conventional notch has no gain control. In Pro EQ, map the
-                // notch selection to a narrow bell so the visible GAIN knob and
-                // graph always perform the requested cut/boost.
-                const int type = (storedType == 4) ? 3 : storedType;
+                // Match Normal EQ filter semantics exactly. A notch remains a
+                // true notch (its depth is controlled by Q, not the Gain knob).
+                const int type = storedType;
                 for (int stage = 0; stage < 4; ++stage)
                 {
                     auto& filter = proEq[m][c][b][(size_t)stage];
@@ -1093,8 +1092,8 @@ float HFXAudioProcessor::proEqResponseDbAt(int module, float frequencyHz) const 
             (std::isfinite(rawGain) ? rawGain : 0.0f)
             - (std::isfinite(rawDynamic) ? rawDynamic : 0.0f)
                 * eqDynamicDetector.load(std::memory_order_relaxed));
-        const int storedType = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
-        const int type = (storedType == 4) ? 3 : storedType;
+        const int type = juce::jlimit(0, 7,
+            (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
         const int stageCount = (type == 0 || type == 7) ? 4 : 1;
         for (int stage = 0; stage < stageCount; ++stage)
         {
