@@ -519,7 +519,8 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const float detectorAttack = 1.0f - std::exp(-blockSeconds / 0.004f);
     const float detectorRelease = 1.0f - std::exp(-blockSeconds / 0.090f);
     auto updateBandDetector = [&](Biquad& leftFilter, Biquad& rightFilter,
-                                  float frequency, float q, std::atomic<float>& amount)
+                                  float frequency, float q, std::atomic<float>& amount,
+                                  float sensitivityOffsetDb = 0.0f)
     {
         const float safeFreq = juce::jlimit(20.0f, (float)detectorSampleRate * 0.45f,
             std::isfinite(frequency) ? frequency : 1000.0f);
@@ -542,7 +543,12 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         // and reaches full ducking by -18 dBFS. The soft 0.72 power curve makes
         // quieter resonant/transient energy move the detector instead of waiting
         // for only loud peaks. Dynamic knob now controls up to 24 dB of reduction.
-        const float detectorLevel = juce::jlimit(0.0f, 1.0f, (bandDb + 48.0f) / 30.0f);
+        // Sensitivity compensation is supplied only where a deliberately narrow
+        // EQ band would otherwise see too little broadband vocal energy. It
+        // shifts the detector threshold without widening the detector or
+        // changing the shared attack/release/envelope behavior.
+        const float detectorLevel = juce::jlimit(0.0f, 1.0f,
+            (bandDb + 48.0f + sensitivityOffsetDb) / 30.0f);
         const float target = std::pow(detectorLevel, 0.72f);
         const float previous = amount.load(std::memory_order_relaxed);
         const float coefficient = target > previous ? detectorAttack : detectorRelease;
@@ -563,17 +569,18 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         {
             const float freq = pProEqFreq[(size_t)module][(size_t)band]->load(std::memory_order_relaxed);
             const float eqQ = pProEqQ[(size_t)module][(size_t)band]->load(std::memory_order_relaxed);
-            // Spike Clean uses very narrow high-Q cuts (Q=8 in the Main Vocal
-            // guide). A detector with the same narrow Q misses moving vocal
-            // harmonics between notes. Keep the audible EQ Q untouched, but use
-            // a wider detector window for module 2 so the ducking follows the
-            // surrounding harshness/sibilance energy.
-            const float detectorQ = (module == 2)
-                ? juce::jlimit(0.85f, 3.5f, eqQ * 0.42f)
-                : eqQ;
+            // Keep the detector centered and shaped exactly like its EQ band.
+            // For Main Vocal Pro Spike Clean, compensate only for the reduced
+            // integrated energy of its intentionally narrow Q=8 bands. This
+            // lowers the detector threshold by the bandwidth loss while
+            // preserving the same detector Q, envelope, attack and release as
+            // every other Pro Dynamic EQ. It avoids the old widened-Q detector
+            // that reacted to neighboring frequencies and felt unstable.
+            const float sensitivityOffsetDb = (module == 2 && eqQ > 0.707f)
+                ? 10.0f * std::log10(eqQ / 0.707f) : 0.0f;
             updateBandDetector(proEqDynamicDetectorFilters[(size_t)module][0][(size_t)band],
-                proEqDynamicDetectorFilters[(size_t)module][1][(size_t)band], freq, detectorQ,
-                proEqDynamicBandAmount[(size_t)module][(size_t)band]);
+                proEqDynamicDetectorFilters[(size_t)module][1][(size_t)band], freq, eqQ,
+                proEqDynamicBandAmount[(size_t)module][(size_t)band], sensitivityOffsetDb);
         }
     updateParameters();
 
