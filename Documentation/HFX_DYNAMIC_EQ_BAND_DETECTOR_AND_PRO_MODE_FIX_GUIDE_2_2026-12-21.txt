@@ -1,0 +1,26 @@
+HFX UPDATE — DYNAMIC EQ BAND DETECTORS + PRO MODE FIX GUIDE 2
+Date: 2026-12-21
+
+DYNAMIC EQ DSP
+- Replaced the shared broadband RMS trigger with frequency-selective band-pass detectors.
+- Normal EQ: each of its five bands has an independent detector.
+- Pro EQ: each of six modules (Tone Shape, Static Clean, Spike Clean, Tonal Control, Vocal Dynamic, Resonance) has five independent detectors.
+- Detector filters follow each band's current Frequency and Q.
+- Detector activity uses a soft level range from -36 dBFS to -12 dBFS.
+- Attack smoothing: 8 ms. Release smoothing: 120 ms.
+- Dynamic amount remains 0–12 dB; 0 means static EQ behavior. Positive Dynamic amount applies signal-dependent attenuation to that band's gain.
+- Detector state is reset in prepareToPlay. The EQ response display now uses the matching per-band detector amount.
+
+PRO MODE FIX GUIDE 2
+- Main Melody Pro, Melody Layer 2 Pro and Melody Layer 3 Pro now use the supplied Tone Shape, Static Clean, Resonance and Saturator reference values for preset slot 0.
+- Main Vocal Pro now uses the supplied Tone Shape, Static Clean, Spike Clean, Tonal Control, Vocal Dynamic and De-Esser values for preset slot 0.
+- Main Vocal Pro de-esser guide: 6500 Hz, -19.4 dB threshold, 24.0 dB range.
+- Main Vocal Pro Spike Clean guide: Band 3 = 5387 Hz / -3.1 dB / Q 8.00 / Dynamic 12 dB; Band 4 = 8303 Hz / -4.2 dB / Q 8.00 / Dynamic 12 dB.
+- Melody Pro preset slots 1–9 use bounded frequency, gain, Q and saturator variations around each role's guide anchor. Slot 0 remains the screenshot reference.
+- Main Vocal Pro slot 0 remains the screenshot reference; slots 1–9 use the existing distinct module, compressor, de-esser and saturation voicings.
+- Vocal Layer 2 Pro, Kick Pro, Snare Pro, 808/Bass Pro, other Beat Pro roles and Normal Mode are not intentionally redefined by the Guide 2 role overrides.
+
+VALIDATION
+- Source brace/parenthesis/bracket balance checked.
+- ZIP integrity checked after packaging.
+- Windows JUCE/MSVC compilation and DAW audio tests remain required; this environment did not complete a Windows VST3 build.
