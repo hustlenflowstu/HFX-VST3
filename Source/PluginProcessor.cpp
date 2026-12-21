@@ -563,11 +563,16 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         {
             const float freq = pProEqFreq[(size_t)module][(size_t)band]->load(std::memory_order_relaxed);
             const float eqQ = pProEqQ[(size_t)module][(size_t)band]->load(std::memory_order_relaxed);
-            // Use the exact same per-band detector path for every Pro EQ module.
-            // No Spike Clean-specific Q widening or alternate detector behavior:
-            // this keeps Main Vocal Pro stable and consistent with the other tabs.
+            // Spike Clean uses very narrow high-Q cuts (Q=8 in the Main Vocal
+            // guide). A detector with the same narrow Q misses moving vocal
+            // harmonics between notes. Keep the audible EQ Q untouched, but use
+            // a wider detector window for module 2 so the ducking follows the
+            // surrounding harshness/sibilance energy.
+            const float detectorQ = (module == 2)
+                ? juce::jlimit(0.85f, 3.5f, eqQ * 0.42f)
+                : eqQ;
             updateBandDetector(proEqDynamicDetectorFilters[(size_t)module][0][(size_t)band],
-                proEqDynamicDetectorFilters[(size_t)module][1][(size_t)band], freq, eqQ,
+                proEqDynamicDetectorFilters[(size_t)module][1][(size_t)band], freq, detectorQ,
                 proEqDynamicBandAmount[(size_t)module][(size_t)band]);
         }
     updateParameters();

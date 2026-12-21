@@ -2087,17 +2087,14 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             }
             else
             {
-                // MAIN VOCAL PRO — restore the original SPIKE CLEAN reference
-                // voicing from "MAIN VOCAL PRO FIX - SPIKE CLEAN".
-                // Keep the same standard per-band Dynamic detector used by
-                // the other Pro EQ tabs; do not add a Spike-specific detector.
-                // Applied after preset voicing so all Main Vocal Pro presets
-                // return to this exact five-band reference.
-                setProBand(2, 1, 82.0f,     0.0f, 0.71f, 0.0f);
-                setProBand(2, 2, 245.0f,    0.0f, 0.71f, 0.0f);
-                setProBand(2, 3, 5387.0f,  -3.1f, 8.00f, 12.0f);
-                setProBand(2, 4, 8303.0f,  -4.2f, 8.00f, 12.0f);
-                setProBand(2, 5, 11934.0f,  0.0f, 0.71f, 0.0f);
+                // MAIN VOCAL PRO — SPIKE CLEAN dynamic bands from PRO MODE FIX GUIDE 2.
+                // These final assignments intentionally happen after all preset
+                // voicing/character offsets so none of the ten presets can lose
+                // or overwrite the dynamic amount.
+                setProBand(2, 2, 5387.0f, -3.1f, 8.00f, 12.0f);
+                setProBand(2, 3, 8303.0f, -4.2f, 8.00f, 12.0f);
+                set("proEq2Band2Type", 3.0f);
+                set("proEq2Band3Type", 3.0f);
             }
 
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));
