@@ -1,6 +1,6 @@
 #define MyAppName "HFX - Hustle N Flow Effect"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "Hustle N Flow"
+#define MyAppPublisher "HF Community"
 #define MyAppURL "https://payhip.com/HFCommunity"
 #define PluginSource "build\HFX_artefacts\Release\VST3\HFX.vst3"
 
@@ -23,6 +23,13 @@ OutputBaseFilename=HFX_Setup_1.0.0_x64
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+VersionInfoVersion=1.0.0.0
+VersionInfoTextVersion=1.0.0
+VersionInfoCompany=HF Community
+VersionInfoDescription=HFX Setup Installer
+VersionInfoProductName=HFX - Hustle N Flow Effect
+VersionInfoProductVersion=1.0.0
+VersionInfoCopyright=Copyright (C) 2026 HF Community
 WizardImageFile=InstallerAssets\HFX_Wizard.bmp
 WizardSmallImageFile=InstallerAssets\HFX_WizardSmall.bmp
 Uninstallable=yes

@@ -13,13 +13,13 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(HFX
-    COMPANY_NAME "Hustle N Flow"
+    COMPANY_NAME "HF Community"
     BUNDLE_ID com.hustlenflow.hfx
     PLUGIN_MANUFACTURER_CODE HnFl
     PLUGIN_CODE HFX1
     FORMATS VST3
     PRODUCT_NAME "HFX"
-    DESCRIPTION "Hustle N Flow Effect"
+    DESCRIPTION "HFX - Hustle N Flow Effect by HF Community"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
