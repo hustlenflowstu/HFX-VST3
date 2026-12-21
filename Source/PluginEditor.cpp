@@ -2091,10 +2091,15 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 // These final assignments intentionally happen after all preset
                 // voicing/character offsets so none of the ten presets can lose
                 // or overwrite the dynamic amount.
-                setProBand(2, 2, 5387.0f, -3.1f, 8.00f, 12.0f);
-                setProBand(2, 3, 8303.0f, -4.2f, 8.00f, 12.0f);
-                set("proEq2Band2Type", 3.0f);
-                set("proEq2Band3Type", 3.0f);
+                // Band numbering is 1–5 in the DSP/APVTS. The previous
+                // patch incorrectly wrote the two high-frequency dynamic
+                // values into bands 2 and 3 (an off-by-one mapping error).
+                // Restore the exact five-node guide shown in the screenshots.
+                setProBand(2, 1, 82.0f,     0.0f, 0.71f, 0.0f);
+                setProBand(2, 2, 250.0f,    0.0f, 0.71f, 0.0f);
+                setProBand(2, 3, 5059.0f,   0.0f, 8.00f, 24.0f);
+                setProBand(2, 4, 8187.0f,   0.0f, 8.00f, 24.0f);
+                setProBand(2, 5, 11606.0f,  0.0f, 0.71f, 0.0f);
             }
 
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));
