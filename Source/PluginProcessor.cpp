@@ -198,7 +198,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
         f("eqBandFreq" + suffix, String(bandNames[band]) + " Frequency", { 20.0f, 20000.0f, 1.0f, 0.35f }, bandHz[band], "Hz");
         f("eqBandGain" + suffix, String(bandNames[band]) + " Gain", { -18.0f, 18.0f, 0.1f }, 0.0f, "dB");
         f("eqBandQ" + suffix, String(bandNames[band]) + " Q", { 0.2f, 8.0f, 0.01f }, 0.707f);
-        f("eqBandDynamic" + suffix, String(bandNames[band]) + " Dynamic", { 0.0f, 12.0f, 0.1f }, 0.0f, "dB");
+        f("eqBandDynamic" + suffix, String(bandNames[band]) + " Dynamic", { 0.0f, 24.0f, 0.1f }, 0.0f, "dB");
         params.push_back(std::make_unique<AudioParameterChoice>(
             ParameterID { "eqBandType" + suffix, 1 },
             String(bandNames[band]) + " Filter Type",
@@ -220,7 +220,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HFXAudioProcessor::makeParam
             f(prefix + "Freq", bandLabel + " Frequency", { 20.0f, 20000.0f, 1.0f, 0.35f }, bandHz[band], "Hz");
             f(prefix + "Gain", bandLabel + " Gain", { -18.0f, 18.0f, 0.1f }, 0.0f, "dB");
             f(prefix + "Q", bandLabel + " Q", { 0.2f, 8.0f, 0.01f }, 0.707f);
-            f(prefix + "Dynamic", bandLabel + " Dynamic", { 0.0f, 12.0f, 0.1f }, 0.0f, "dB");
+            f(prefix + "Dynamic", bandLabel + " Dynamic", { 0.0f, 24.0f, 0.1f }, 0.0f, "dB");
             params.push_back(std::make_unique<AudioParameterChoice>(
                 ParameterID { prefix + "Type", 1 }, bandLabel + " Filter Type",
                 StringArray { "48 dB/oct Low Cut", "12 dB/oct Low Cut", "Low Shelf",
@@ -390,7 +390,7 @@ void HFXAudioProcessor::updateParameters()
                 const float targetQ = juce::jlimit(0.2f, 8.0f, std::isfinite(rawQ) ? rawQ : 0.707f);
                 const float targetGain = juce::jlimit(-18.0f, 18.0f,
                     std::isfinite(rawGain) ? rawGain : 0.0f);
-                const float targetDynamic = juce::jlimit(0.0f, 12.0f,
+                const float targetDynamic = juce::jlimit(0.0f, 24.0f,
                     std::isfinite(rawDynamic) ? rawDynamic : 0.0f);
                 // Smooth parameter movement across audio blocks. This is especially
                 // important for narrow, high-Q cuts on sustained 808/Bass material.
@@ -514,8 +514,10 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // per block to avoid zippering and preserve transient detail.
     const double detectorSampleRate = juce::jmax(1000.0, sampleRateHz);
     const float blockSeconds = (float)samples / (float)detectorSampleRate;
-    const float detectorAttack = 1.0f - std::exp(-blockSeconds / 0.008f);
-    const float detectorRelease = 1.0f - std::exp(-blockSeconds / 0.120f);
+    // Faster attack and a controlled musical release make the gain ducking
+    // visibly and audibly follow transient energy in the selected frequency band.
+    const float detectorAttack = 1.0f - std::exp(-blockSeconds / 0.004f);
+    const float detectorRelease = 1.0f - std::exp(-blockSeconds / 0.090f);
     auto updateBandDetector = [&](Biquad& leftFilter, Biquad& rightFilter,
                                   float frequency, float q, std::atomic<float>& amount)
     {
@@ -536,8 +538,12 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const double divisor = (double)samples * (double)(channels > 1 ? 2 : 1);
         const float bandRms = (float)std::sqrt(energy / juce::jmax(1.0, divisor));
         const float bandDb = juce::Decibels::gainToDecibels(bandRms, -90.0f);
-        // Soft detector knee: no action below -36 dBFS, full detector at -12 dBFS.
-        const float target = juce::jlimit(0.0f, 1.0f, (bandDb + 36.0f) / 24.0f);
+        // Wider, more sensitive detector window: starts responding at -48 dBFS
+        // and reaches full ducking by -18 dBFS. The soft 0.72 power curve makes
+        // quieter resonant/transient energy move the detector instead of waiting
+        // for only loud peaks. Dynamic knob now controls up to 24 dB of reduction.
+        const float detectorLevel = juce::jlimit(0.0f, 1.0f, (bandDb + 48.0f) / 30.0f);
+        const float target = std::pow(detectorLevel, 0.72f);
         const float previous = amount.load(std::memory_order_relaxed);
         const float coefficient = target > previous ? detectorAttack : detectorRelease;
         amount.store(previous + coefficient * (target - previous), std::memory_order_relaxed);
