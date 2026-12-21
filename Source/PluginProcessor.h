@@ -106,6 +106,12 @@ private:
     // Independent Pro EQ engines: 0 Tone Shape, 1 Static Clean, 2 Spike Clean,
     // 3 Tonal Control, 4 Vocal Dynamic, 5 Resonance.
     std::array<std::array<std::array<std::array<Biquad, 4>, 5>, 2>, 6> proEq;
+    // Frequency-selective dynamic EQ detectors: each EQ band has its own
+    // band-pass analysis filter and smoothed activity amount (0..1).
+    std::array<std::array<Biquad, 5>, 2> eqDynamicDetectorFilters;
+    std::array<std::array<std::array<Biquad, 5>, 2>, 6> proEqDynamicDetectorFilters;
+    std::array<std::atomic<float>, 5> eqDynamicBandAmount {};
+    std::array<std::array<std::atomic<float>, 5>, 6> proEqDynamicBandAmount {};
     std::array<std::array<std::atomic<float>*, 5>, 6> pProEqFreq {};
     std::array<std::array<std::atomic<float>*, 5>, 6> pProEqGain {};
     std::array<std::array<std::atomic<float>*, 5>, 6> pProEqQ {};
@@ -139,7 +145,6 @@ private:
     std::array<float, 2> toneLowState { 0.0f, 0.0f };
     std::array<float, 2> saturatorPreviousInput { 0.0f, 0.0f };
     std::array<bool, 2> saturatorHasPrevious { false, false };
-    std::atomic<float> eqDynamicDetector { 0.0f };
     float stereoSideLowState = 0.0f;
     float stereoWidthSmoothed = 1.0f;
     juce::AudioBuffer<float> delayBuffer;

@@ -1688,6 +1688,58 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                     break;
             }
 
+            // PRO MODE FIX GUIDE 2 — authoritative melody role curves.
+            // Slot 0 exactly matches the supplied screenshots. Slots 1–9 retain
+            // the same role identity but receive controlled, audible variations.
+            if (beatRole >= 7 && beatRole <= 9)
+            {
+                const BandAnchor melodyGuide[3][3][5] =
+                {
+                    { // Main Melody: Tone Shape, Static Clean, Resonance
+                        { {100.0f,-18.0f,0.71f,0.0f,0}, {272.0f,0.0f,0.71f,0.0f,3}, {1814.0f,0.0f,0.71f,0.0f,3}, {4989.0f,0.0f,0.71f,0.0f,3}, {17887.0f,0.0f,0.71f,0.0f,5} },
+                        { {80.0f,0.0f,0.71f,0.0f,3}, {1657.0f,3.3f,0.71f,0.0f,3}, {3148.0f,-1.4f,1.15f,0.0f,3}, {4989.0f,0.0f,0.71f,0.0f,3}, {11687.0f,0.0f,0.71f,0.0f,5} },
+                        { {80.0f,0.0f,0.71f,0.0f,3}, {830.0f,-18.0f,6.04f,0.0f,3}, {1739.0f,-18.0f,4.36f,0.0f,3}, {4161.0f,-0.7f,1.40f,0.0f,3}, {11687.0f,0.0f,0.71f,0.0f,5} }
+                    },
+                    { // Melody Layer 2
+                        { {206.0f,-18.0f,0.71f,0.0f,0}, {350.0f,-0.6f,0.71f,0.0f,3}, {2145.0f,0.0f,0.71f,0.0f,3}, {4989.0f,0.0f,0.71f,0.0f,3}, {11769.0f,0.0f,0.71f,0.0f,5} },
+                        { {79.0f,0.0f,0.71f,0.0f,3}, {250.0f,0.0f,0.71f,0.0f,3}, {1090.0f,0.0f,1.20f,0.0f,3}, {3963.0f,4.6f,0.71f,0.0f,3}, {6877.0f,3.4f,0.71f,0.0f,5} },
+                        { {82.0f,0.0f,0.71f,0.0f,3}, {1253.0f,-18.0f,6.14f,0.0f,3}, {4047.0f,-18.0f,6.24f,0.0f,3}, {6877.0f,0.0f,1.45f,0.0f,3}, {12272.0f,0.0f,0.71f,0.0f,5} }
+                    },
+                    { // Melody Layer 3
+                        { {558.0f,-18.0f,0.71f,0.0f,0}, {737.0f,-5.1f,0.71f,0.0f,3}, {2483.0f,0.1f,0.71f,0.0f,3}, {4920.0f,0.0f,0.71f,0.0f,3}, {10823.0f,0.0f,0.71f,0.0f,5} },
+                        { {80.0f,0.0f,0.71f,0.0f,3}, {247.0f,0.0f,0.71f,0.0f,3}, {995.0f,0.0f,1.25f,0.0f,3}, {4103.0f,4.0f,0.71f,0.0f,3}, {10975.0f,0.0f,0.71f,0.0f,5} },
+                        { {80.0f,0.0f,0.75f,0.0f,3}, {1244.0f,-18.0f,7.57f,0.0f,3}, {2348.0f,-3.9f,8.00f,0.0f,3}, {3908.0f,-1.1f,1.50f,0.0f,3}, {11445.0f,-0.1f,0.75f,0.0f,5} }
+                    }
+                };
+                const int melodyIndex = beatRole - 7;
+                const float toneDelta[10]  { 0.0f,-0.9f,0.8f,-0.5f,1.0f,-1.1f,0.5f,-0.7f,1.2f,0.0f };
+                const float cleanDelta[10] { 0.0f,-0.5f,0.6f,-0.8f,0.9f,-0.3f,0.5f,-0.6f,0.8f,0.0f };
+                const float resDelta[10]   { 0.0f,-0.6f,0.5f,-0.8f,0.7f,-0.4f,0.4f,-0.5f,0.9f,0.0f };
+                const float freqDelta[10]  { 1.0f,0.965f,1.045f,0.94f,1.06f,0.98f,1.025f,0.955f,1.05f,1.0f };
+                const float qDelta[10]     { 1.0f,1.08f,0.92f,1.15f,0.88f,1.04f,0.96f,1.12f,0.90f,1.0f };
+                for (int moduleIndex = 0; moduleIndex < 3; ++moduleIndex)
+                    for (int band = 0; band < 5; ++band)
+                    {
+                        const auto& a = melodyGuide[melodyIndex][moduleIndex][band];
+                        const bool edge = (a.type == 0 || a.type == 1 || a.type == 6 || a.type == 7);
+                        float hz = a.hz;
+                        float gain = a.gain;
+                        float q = a.q;
+                        if (slot > 0)
+                        {
+                            if (!edge && band > 0) hz *= freqDelta[slot];
+                            const float delta = moduleIndex == 0 ? toneDelta[slot]
+                                : (moduleIndex == 1 ? cleanDelta[slot] : resDelta[slot]);
+                            if (band > 0 && (std::abs(a.gain) > 0.05f || (moduleIndex == 1 && a.gain == 0.0f)))
+                                gain += delta * (moduleIndex == 2 && a.gain < -6.0f ? 0.45f : 1.0f);
+                            q = juce::jlimit(0.2f, 8.0f, q * qDelta[slot]);
+                        }
+                        const int module = (moduleIndex == 0 ? 0 : (moduleIndex == 1 ? 1 : 5));
+                        setBeatProBand(module, band + 1, hz, gain, q, a.dynamicDb, a.type);
+                    }
+
+            }
+
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[beatRole] + thresholdShift[slot]));
             set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[beatRole] + ratioOffset[slot]));
             set("attack", juce::jlimit(1.0f, 60.0f, compAttack[beatRole] * attackScale[slot]));
@@ -1700,6 +1752,20 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("drive", juce::jlimit(0.0f, 24.0f, satDrive[beatRole] + driveOffset[slot]));
             set("tone", juce::jlimit(-1.0f, 1.0f, satTone[beatRole] + toneGainOffset[slot] * 0.05f));
             set("satMix", juce::jlimit(0.0f, 1.0f, satMix[beatRole] + mixOffset[slot]));
+            // Restore the Melody Pro Fix Guide 2 saturator voicings after the
+            // generic role array so the pictured first preset is exact.
+            if (proBeat && beatRole >= 7 && beatRole <= 9)
+            {
+                const int melodyIndex = beatRole - 7;
+                const float baseDrive[3] { 6.7f, 3.7f, 4.2f };
+                const float baseTone[3]  { 0.10f, 0.35f, 0.37f };
+                const float baseMix[3]   { 0.58f, 0.28f, 0.22f };
+                const float driveDelta[10] { 0.0f,-0.8f,1.2f,-0.5f,1.8f,-1.0f,0.5f,-0.3f,1.0f,0.0f };
+                const float mixDelta[10]   { 0.0f,-0.08f,0.10f,-0.06f,0.12f,-0.10f,0.04f,-0.04f,0.08f,0.0f };
+                set("drive", juce::jlimit(0.0f, 24.0f, baseDrive[melodyIndex] + driveDelta[slot]));
+                set("tone", baseTone[melodyIndex] + (slot == 0 ? 0.0f : toneGainOffset[slot] * 0.04f));
+                set("satMix", juce::jlimit(0.0f, 1.0f, baseMix[melodyIndex] + mixDelta[slot]));
+            }
             // Kick, Percussion, Closed Hat and Open Hat Pro presets must retain
             // the requested 100% width in every variation. Snare keeps its
             // existing narrower 40% treatment; other roles retain variation.
@@ -1933,43 +1999,13 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             };
 
             const BandAnchor guideVocal[2][5][5] = {
-                {
-                    {
-                        { 111.0f, -18.0f, 0.710f, 0.0f, 0 },
-                        { 250.0f, 1.400f, 0.710f, 0.0f, 3 },
-                        { 632.0f, -2.200f, 0.710f, 0.0f, 3 },
-                        { 3854.0f, 1.800f, 0.710f, 0.0f, 3 },
-                        { 12102.0f, 1.500f, 0.710f, 0.0f, 5 },
+                { // Main Vocal Pro — exact PRO MODE FIX GUIDE 2 values.
+                        { {158.0f,-18.0f,0.71f,0.0f,0}, {370.0f,0.0f,0.71f,0.0f,3}, {1307.0f,0.0f,0.71f,0.0f,3}, {4920.0f,0.0f,0.71f,0.0f,3}, {11851.0f,0.0f,0.71f,0.0f,5} },
+                        { {80.0f,0.0f,0.71f,0.0f,3}, {283.0f,-2.2f,7.17f,0.0f,3}, {558.0f,-2.2f,6.26f,0.0f,3}, {4852.0f,0.0f,0.71f,0.0f,3}, {11687.0f,0.0f,0.71f,0.0f,5} },
+                        { {82.0f,0.0f,0.71f,0.0f,3}, {245.0f,0.0f,0.71f,0.0f,3}, {5387.0f,-3.1f,8.00f,12.0f,3}, {8303.0f,-4.2f,8.00f,12.0f,3}, {11934.0f,0.0f,0.71f,0.0f,5} },
+                        { {79.0f,0.0f,0.71f,0.0f,3}, {193.0f,4.4f,0.46f,0.0f,3}, {1262.0f,-2.7f,1.12f,0.0f,3}, {4132.0f,0.1f,0.71f,0.0f,3}, {9219.0f,6.3f,1.68f,0.0f,3} },
+                        { {80.0f,0.0f,0.71f,0.0f,3}, {245.0f,0.0f,0.71f,0.0f,3}, {1002.0f,0.1f,0.71f,0.0f,3}, {2956.0f,6.6f,0.71f,0.0f,3}, {5425.0f,8.1f,0.71f,0.0f,5} }
                     },
-                    {
-                        { 77.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 152.0f, -3.500f, 4.020f, 0.0f, 3 },
-                        { 396.0f, -4.400f, 4.470f, 0.0f, 3 },
-                        { 4885.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 11934.0f, 0.0f, 0.710f, 0.0f, 5 },
-                    },
-                    {
-                        { 79.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 1986.0f, 0.0f, 2.930f, 6.0f, 3 },
-                        { 4989.0f, 0.0f, 2.930f, 6.0f, 3 },
-                        { 7962.0f, 0.0f, 2.930f, 6.0f, 3 },
-                        { 14611.0f, 0.0f, 0.710f, 0.0f, 5 },
-                    },
-                    {
-                        { 80.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 315.0f, -4.0f, 4.080f, 0.0f, 3 },
-                        { 1236.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 4920.0f, 2.700f, 0.710f, 0.0f, 3 },
-                        { 11934.0f, 0.0f, 0.710f, 0.0f, 5 },
-                    },
-                    {
-                        { 80.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 252.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 1016.0f, 0.0f, 0.710f, 0.0f, 3 },
-                        { 2956.0f, 0.0f, 0.710f, 6.800f, 3 },
-                        { 4989.0f, 0.0f, 0.710f, 0.0f, 3 },
-                    },
-                },
                 {
                     {
                         { 331.0f, -18.0f, 0.710f, 0.0f, 0 },
@@ -2023,11 +2059,14 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             writeModule(2, spike, freqScale[slot], 0.0f, qScale[slot], true);
             writeModule(3, tonal, freqScale[slot], toneGainOffset[slot] * 0.5f, qScale[slot], false);
             writeModule(4, vocalDyn, freqScale[slot], 0.0f, qScale[slot], true);
-            applyProEqCharacter(0, tone, slot);
-            applyProEqCharacter(1, clean, slot);
-            applyProEqCharacter(2, spike, slot);
-            applyProEqCharacter(3, tonal, slot);
-            applyProEqCharacter(4, vocalDyn, slot);
+            if (slot > 0)
+            {
+                applyProEqCharacter(0, tone, slot);
+                applyProEqCharacter(1, clean, slot);
+                applyProEqCharacter(2, spike, slot);
+                applyProEqCharacter(3, tonal, slot);
+                applyProEqCharacter(4, vocalDyn, slot);
+            }
 
             // User-confirmed fixed guide corrections. These selected bands stay
             // identical across all ten Vocal Pro voicings (no variation offsets).
@@ -2040,25 +2079,11 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 if (q >= 0.0f) set(prefix + "Q", q);
                 if (dynamicDb >= 0.0f) set(prefix + "Dynamic", dynamicDb);
             };
-            // Both Vocal Pro roles: force Vocal Dynamic Band 5 to the exact
-            // screenshot values after all variation offsets have been applied.
-            // Band indices are zero-based internally, so Band 5 is index 4.
-            auto setVocalDynamicBand5 = [&]()
+            if (layerTwo)
             {
-                setProBand(4, 4, 2956.0f, 6.8f, 0.71f, 0.0f);
-                set("proEq4Band4Type", 5.0f); // High Shelf, matching the pictured rising high-frequency shelf.
-            };
-            if (!layerTwo)
-            {
-                // Main Vocal: Vocal Dynamic Band 5; Tonal Control Band 4.
-                setVocalDynamicBand5();
-                setProBand(3, 3, 4954.0f, -2.7f, 0.71f, 0.0f);
-            }
-            else
-            {
-                // Vocal Layer 2: Tone Shape Band 5; Vocal Dynamic Band 5.
+                // Keep the existing Vocal Layer 2 guide correction unchanged.
                 setProBand(0, 4, 17763.0f, -17.9f, 0.71f, 0.0f);
-                setVocalDynamicBand5();
+                set("proEq0Band4Type", 5.0f);
             }
 
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));
@@ -2070,9 +2095,9 @@ void HFXAudioProcessorEditor::applyPreset(int id)
             set("satMix", juce::jlimit(0.0f, 1.0f, satMix[vocalRole] + mixOffset[slot]));
             set("width", juce::jlimit(0.0f, 2.0f, width[vocalRole] + (layerTwo && slot == 1 ? 0.08f : (layerTwo && slot == 2 ? -0.06f : 0.0f))));
             set("leftPan", panL[vocalRole]); set("rightPan", panR[vocalRole]);
-            set("deEssFreq", (layerTwo ? 6500.0f : 7866.0f) * freqScale[slot]);
-            set("deEssThreshold", (layerTwo ? -24.0f : -27.6f) + thresholdShift[slot]);
-            set("deEssRange", juce::jlimit(0.0f, 24.0f, (layerTwo ? 6.0f : 13.9f) + (slot == 1 ? -1.0f : (slot == 4 ? 1.0f : 0.0f))));
+            set("deEssFreq", (layerTwo ? 6500.0f : 6500.0f) * freqScale[slot]);
+            set("deEssThreshold", (layerTwo ? -24.0f : -19.4f) + (slot == 0 && !layerTwo ? 0.0f : thresholdShift[slot]));
+            set("deEssRange", juce::jlimit(0.0f, 24.0f, (layerTwo ? 6.0f : 24.0f) + (slot == 1 ? -1.0f : (slot == 4 ? 0.0f : (slot == 0 ? 0.0f : -2.0f)))));
             set("inputGain", 0.0f);
             set("utilityGain", layerTwo ? 0.0f : 0.5f);
             set("ceiling", -1.0f); set("limitRelease", 250.0f);

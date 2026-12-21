@@ -277,6 +277,14 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
         for (auto& channel : module)
             for (auto& band : channel)
                 for (auto& filter : band) filter.reset();
+    for (auto& channel : eqDynamicDetectorFilters)
+        for (auto& filter : channel) filter.reset();
+    for (auto& module : proEqDynamicDetectorFilters)
+        for (auto& channel : module)
+            for (auto& filter : channel) filter.reset();
+    for (auto& amount : eqDynamicBandAmount) amount.store(0.0f, std::memory_order_relaxed);
+    for (auto& module : proEqDynamicBandAmount)
+        for (auto& amount : module) amount.store(0.0f, std::memory_order_relaxed);
     for (auto& filter : drumDampFilters) filter.reset();
     for (auto& filter : drumBoomFilters) filter.reset();
     for (auto& filter : deEssFilters) filter.reset();
@@ -292,7 +300,6 @@ void HFXAudioProcessor::prepareToPlay(double sr, int)
     toneLowState = { 0.0f, 0.0f };
     saturatorPreviousInput = { 0.0f, 0.0f };
     saturatorHasPrevious = { false, false };
-    eqDynamicDetector.store(0.0f, std::memory_order_relaxed);
     stereoSideLowState = 0.0f;
     compressorGR.store(0.0f);
     limiterGR.store(0.0f);
@@ -348,7 +355,8 @@ void HFXAudioProcessor::updateParameters()
                 ? pEqBandQ[(size_t)band]->load(std::memory_order_relaxed) : 0.707f;
             const float baseGain = pEqBandGain[(size_t)band]->load(std::memory_order_relaxed);
             const float dynamicDb = pEqBandDynamic[(size_t)band] != nullptr
-                ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed) * eqDynamicDetector.load(std::memory_order_relaxed) : 0.0f;
+                ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed)
+                    * eqDynamicBandAmount[(size_t)band].load(std::memory_order_relaxed) : 0.0f;
             const int type = pEqBandType[(size_t)band] != nullptr
                 ? juce::jlimit(0, 7, (int)std::round(pEqBandType[(size_t)band]->load(std::memory_order_relaxed))) : 3;
 
@@ -406,7 +414,7 @@ void HFXAudioProcessor::updateParameters()
                 const float q = proEqSmoothQ[m][b];
                 const float baseGain = proEqSmoothGain[m][b];
                 const float dynamicDb = proEqSmoothDynamic[m][b]
-                    * eqDynamicDetector.load(std::memory_order_relaxed);
+                    * proEqDynamicBandAmount[m][b].load(std::memory_order_relaxed);
                 const int storedType = juce::jlimit(0, 7, (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
                 // Match Normal EQ filter semantics exactly. A notch remains a
                 // true notch (its depth is controlled by Q, not the Gain knob).
@@ -500,20 +508,59 @@ void HFXAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         return;
     }
 
-    // Broadband detector controls the optional dynamic reduction of each EQ band.
-    double inputSquares = 0.0;
-    for (int ch = 0; ch < channels; ++ch)
+    // Frequency-selective dynamic EQ detection. Every band analyses only its
+    // own centre-frequency region, so unrelated loud material elsewhere in the
+    // spectrum no longer drives its gain reduction. Attack/release are smoothed
+    // per block to avoid zippering and preserve transient detail.
+    const double detectorSampleRate = juce::jmax(1000.0, sampleRateHz);
+    const float blockSeconds = (float)samples / (float)detectorSampleRate;
+    const float detectorAttack = 1.0f - std::exp(-blockSeconds / 0.008f);
+    const float detectorRelease = 1.0f - std::exp(-blockSeconds / 0.120f);
+    auto updateBandDetector = [&](Biquad& leftFilter, Biquad& rightFilter,
+                                  float frequency, float q, std::atomic<float>& amount)
     {
-        const auto* data = buffer.getReadPointer(ch);
+        const float safeFreq = juce::jlimit(20.0f, (float)detectorSampleRate * 0.45f,
+            std::isfinite(frequency) ? frequency : 1000.0f);
+        const float safeQ = juce::jlimit(0.2f, 8.0f, std::isfinite(q) ? q : 0.707f);
+        leftFilter.setBandPass(detectorSampleRate, safeFreq, safeQ);
+        if (channels > 1) rightFilter.setBandPass(detectorSampleRate, safeFreq, safeQ);
+        double energy = 0.0;
+        const auto* leftIn = buffer.getReadPointer(0);
+        const auto* rightIn = channels > 1 ? buffer.getReadPointer(1) : leftIn;
         for (int n = 0; n < samples; ++n)
-            inputSquares += (double)data[n] * data[n];
+        {
+            const float l = leftFilter.process(leftIn[n]);
+            const float r = channels > 1 ? rightFilter.process(rightIn[n]) : l;
+            energy += (double)l * l + (double)r * r;
+        }
+        const double divisor = (double)samples * (double)(channels > 1 ? 2 : 1);
+        const float bandRms = (float)std::sqrt(energy / juce::jmax(1.0, divisor));
+        const float bandDb = juce::Decibels::gainToDecibels(bandRms, -90.0f);
+        // Soft detector knee: no action below -36 dBFS, full detector at -12 dBFS.
+        const float target = juce::jlimit(0.0f, 1.0f, (bandDb + 36.0f) / 24.0f);
+        const float previous = amount.load(std::memory_order_relaxed);
+        const float coefficient = target > previous ? detectorAttack : detectorRelease;
+        amount.store(previous + coefficient * (target - previous), std::memory_order_relaxed);
+    };
+
+    for (int band = 0; band < 5; ++band)
+    {
+        const float freq = pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed);
+        const float q = pEqBandQ[(size_t)band] != nullptr
+            ? pEqBandQ[(size_t)band]->load(std::memory_order_relaxed) : 0.707f;
+        updateBandDetector(eqDynamicDetectorFilters[0][(size_t)band],
+            eqDynamicDetectorFilters[1][(size_t)band], freq, q,
+            eqDynamicBandAmount[(size_t)band]);
     }
-    const float inputRms = (float)std::sqrt(inputSquares / (double)juce::jmax(1, channels * samples));
-    const float inputDb = juce::Decibels::gainToDecibels(inputRms, -90.0f);
-    const float dynamicTarget = juce::jlimit(0.0f, 1.0f, (inputDb + 30.0f) / 30.0f);
-    const float previousDynamic = eqDynamicDetector.load(std::memory_order_relaxed);
-    eqDynamicDetector.store(previousDynamic + 0.15f * (dynamicTarget - previousDynamic),
-                            std::memory_order_relaxed);
+    for (int module = 0; module < 6; ++module)
+        for (int band = 0; band < 5; ++band)
+        {
+            const float freq = pProEqFreq[(size_t)module][(size_t)band]->load(std::memory_order_relaxed);
+            const float q = pProEqQ[(size_t)module][(size_t)band]->load(std::memory_order_relaxed);
+            updateBandDetector(proEqDynamicDetectorFilters[(size_t)module][0][(size_t)band],
+                proEqDynamicDetectorFilters[(size_t)module][1][(size_t)band], freq, q,
+                proEqDynamicBandAmount[(size_t)module][(size_t)band]);
+        }
     updateParameters();
 
     auto* left = buffer.getWritePointer(0);
@@ -1026,7 +1073,8 @@ float HFXAudioProcessor::eqResponseDbAt(float frequencyHz) const noexcept
         const float bandFrequency = pEqBandFreq[(size_t)band]->load(std::memory_order_relaxed);
         const float bandGain = pEqBandGain[(size_t)band]->load(std::memory_order_relaxed)
             - (pEqBandDynamic[(size_t)band] != nullptr
-                ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed) * eqDynamicDetector.load(std::memory_order_relaxed) : 0.0f);
+                ? pEqBandDynamic[(size_t)band]->load(std::memory_order_relaxed)
+                    * eqDynamicBandAmount[(size_t)band].load(std::memory_order_relaxed) : 0.0f);
         const int filterType = pEqBandType[(size_t)band] != nullptr
             ? juce::jlimit(0, 7, (int)std::round(pEqBandType[(size_t)band]->load(std::memory_order_relaxed))) : 3;
         const int stageCount = (filterType == 0 || filterType == 7) ? 4 : 1;
@@ -1091,7 +1139,7 @@ float HFXAudioProcessor::proEqResponseDbAt(int module, float frequencyHz) const 
         const float bandGain = juce::jlimit(-18.0f, 18.0f,
             (std::isfinite(rawGain) ? rawGain : 0.0f)
             - (std::isfinite(rawDynamic) ? rawDynamic : 0.0f)
-                * eqDynamicDetector.load(std::memory_order_relaxed));
+                * proEqDynamicBandAmount[m][b].load(std::memory_order_relaxed));
         const int type = juce::jlimit(0, 7,
             (int)std::round(pProEqType[m][b]->load(std::memory_order_relaxed)));
         const int stageCount = (type == 0 || type == 7) ? 4 : 1;
