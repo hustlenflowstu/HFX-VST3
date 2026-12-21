@@ -2085,6 +2085,17 @@ void HFXAudioProcessorEditor::applyPreset(int id)
                 setProBand(0, 4, 17763.0f, -17.9f, 0.71f, 0.0f);
                 set("proEq0Band4Type", 5.0f);
             }
+            else
+            {
+                // MAIN VOCAL PRO — SPIKE CLEAN dynamic bands from PRO MODE FIX GUIDE 2.
+                // These final assignments intentionally happen after all preset
+                // voicing/character offsets so none of the ten presets can lose
+                // or overwrite the dynamic amount.
+                setProBand(2, 2, 5387.0f, -3.1f, 8.00f, 12.0f);
+                setProBand(2, 3, 8303.0f, -4.2f, 8.00f, 12.0f);
+                set("proEq2Band2Type", 3.0f);
+                set("proEq2Band3Type", 3.0f);
+            }
 
             set("threshold", juce::jlimit(-40.0f, -6.0f, compThreshold[vocalRole] + thresholdShift[slot]));
             set("ratio", juce::jlimit(1.0f, 8.0f, compRatio[vocalRole] + ratioOffset[slot]));
